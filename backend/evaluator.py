@@ -1219,9 +1219,14 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
         soft_strengths = [s["name"] for s in soft_skills_result if s["score"] >= 80]
         soft_weaknesses = [s["name"] for s in soft_skills_result if s["score"] < 40]
 
-        # Generate AI-based Hiring Recommendation
-        rec_prompt = f"""You are an expert hiring manager providing a final decision justification for {candidate_name} for the {job_role} role.
+        top_technical = sorted(technical_result, key=lambda x: x["score"], reverse=True)[:3]
+        top_technical_text = ', '.join([f'{s["name"]} ({s["score"]})' for s in top_technical])
+        soft_skills_text = ', '.join([f'{s["name"]} ({s["score"]})' for s in soft_skills_result])
 
+        combined_prompt = f"""You are an expert hiring manager and technical recruiter providing a final candidate evaluation.
+
+CANDIDATE: {candidate_name}
+ROLE: {job_role}
 DECISION: {rating}
 
 TECHNICAL STRENGTHS: {', '.join(tech_strengths) if tech_strengths else 'No significant strengths'}
@@ -1229,50 +1234,8 @@ TECHNICAL WEAKNESSES: {', '.join(tech_weaknesses) if tech_weaknesses else 'No si
 SOFT SKILLS STRENGTHS: {', '.join(soft_strengths) if soft_strengths else 'No significant strengths'}
 SOFT SKILLS WEAKNESSES: {', '.join(soft_weaknesses) if soft_weaknesses else 'No significant weaknesses'}
 
-INTERVIEW HIGHLIGHTS:
-{transcription}
-
-TASK: Write a 2-3 sentence hiring recommendation paragraph.
-RULES:
-1. DO NOT mention any numeric scores or percentages.
-2. Provide specific insights based on the strengths and weaknesses above.
-3. Explain WHY the candidate is or is not a fit based on their interview responses and overall engagement.
-4. The tone must match the decision: {rating}.
-
-Return ONLY the justification text, no extra formatting."""
-
-        try:
-            rec_response = openai_client.chat.completions.create(
-                model=AZURE_OPENAI_CHAT_DEPLOYMENT,
-                messages=[
-                    {"role": "system", "content": "You are a professional hiring manager."},
-                    {"role": "user", "content": rec_prompt}
-                ],
-                temperature=TEMPERATURE,
-                max_tokens=MAX_TOKENS
-            )
-            hiring_recommendation = rec_response.choices[0].message.content.strip()
-        except Exception:
-            # Fallback if AI call fails
-            if overall_score >= 85:
-                hiring_recommendation = f"Candidate {candidate_name} is highly recommended for the {job_role} position, demonstrating exceptional technical mastery and professional soft skills throughout the interview."
-            elif overall_score >= 70:
-                hiring_recommendation = f"Candidate {candidate_name} is recommended for hire, showing solid competency and professional alignment with the requirements of the {job_role} role."
-            elif overall_score >= 45:
-                hiring_recommendation = f"Candidate {candidate_name} should be considered with reservations. While showing potential, specific technical or soft skill gaps were identified that may require additional support."
-            else:
-                hiring_recommendation = f"Candidate {candidate_name} is not recommended for the {job_role} position at this time as their performance did not meet the expected proficiency levels for the role."
-        
-        top_technical = sorted(technical_result, key=lambda x: x["score"], reverse=True)[:3]
-        top_technical_text = ', '.join([f'{s["name"]} ({s["score"]})' for s in top_technical])
-        soft_skills_text = ', '.join([f'{s["name"]} ({s["score"]})' for s in soft_skills_result])
-        
-        prompt = f"""You are an expert technical recruiter creating an executive summary of interview results.
-
-CANDIDATE: {candidate_name}
-POSITION: {job_role}
-AVERAGE TECHNICAL SCORE: {tech_avg:.1f}/100
-AVERAGE SOFT SKILLS SCORE: {soft_avg:.1f}/100
+AVERAGE TECH SCORE: {tech_avg:.1f}/100
+AVERAGE SOFT SCORE: {soft_avg:.1f}/100
 
 TOP TECHNICAL SKILLS:
 {top_technical_text}
@@ -1283,23 +1246,109 @@ SOFT SKILLS:
 INTERVIEW HIGHLIGHTS:
 {transcription}
 
-Write a compelling 2-3 sentence summary (max 200 words) about the candidate's interview performance for the {job_role} position. Be specific about strengths and fit for the role. Focus on hiring value and potential.
+========================
+TASK
+========================
 
-Return ONLY the summary text, no JSON or additional formatting."""
-        
+Generate a STRICT JSON response with EXACTLY the following structure:
+
+{{
+  "hiring_recommendation": "2-3 sentence decision justification",
+  "executive_summary": "2-3 sentence overall evaluation summary"
+}}
+
+========================
+CRITICAL RULES
+========================
+
+1. OUTPUT FORMAT
+
+- Return ONLY valid JSON
+- No extra text, no markdown, no explanations
+- No trailing commas
+
+2. CONSISTENCY (VERY IMPORTANT)
+
+- Both fields MUST reflect the SAME evaluation
+- NO contradictions allowed
+- Summary must align with decision: {rating}
+
+3. TONE CONTROL (BASED ON DECISION)
+
+- If decision is negative → be direct, critical, and highlight gaps clearly
+- If decision is neutral → balanced evaluation
+- If decision is positive → confident but specific
+
+4. NO GENERIC LANGUAGE
+DO NOT use vague phrases like:
+
+- "has potential"
+- "good candidate"
+- "can improve"
+- "strong foundation"
+UNLESS clearly justified with evidence
+
+5. NO SCORE MENTION
+
+- Do NOT include numeric scores or percentages in output
+
+6. NO REPETITION
+
+- Do NOT repeat the same sentences in both fields
+- Each section must add unique value
+
+7. SPECIFICITY
+
+- Use actual strengths, weaknesses, and interview insights
+- Avoid generic summaries
+
+8. INTERNAL VALIDATION
+
+- Ensure output is valid JSON before responding
+- Ensure both sections are aligned with the decision
+
+========================
+FINAL INSTRUCTION
+========================
+
+If the decision is negative, BOTH outputs must clearly reflect rejection.
+Do NOT soften language in the summary.
+
+Return ONLY JSON.
+"""
+
         try:
-            response = openai_client.chat.completions.create(
+            combined_response = openai_client.chat.completions.create(
                 model=AZURE_OPENAI_CHAT_DEPLOYMENT,
                 messages=[
-                    {"role": "system", "content": "You are an expert technical recruiter."},
-                    {"role": "user", "content": prompt}
+                    {"role": "system", "content": "You are a professional hiring manager and technical recruiter."},
+                    {"role": "user", "content": combined_prompt}
                 ],
                 temperature=TEMPERATURE,
-                max_tokens=MAX_TOKENS
+                max_tokens=MAX_TOKENS,
+                response_format={"type": "json_object"}
             )
-            overall_result = response.choices[0].message.content.strip()
+            content = combined_response.choices[0].message.content.strip()
+            if content.startswith("```"):
+                content = content.split("```")[1]
+                if content.startswith("json"):
+                    content = content[4:]
+            parsed = json.loads(content)
+            hiring_recommendation = parsed.get("hiring_recommendation", "").strip()
+            overall_result = parsed.get("executive_summary", "").strip()
         except Exception:
-            overall_result = f"Candidate {candidate_name} scored {tech_avg:.1f}% in technical skills and {soft_avg:.1f}% in soft skills. Overall recommendation is {rating} for the {job_role} position."
+            if overall_score >= 85:
+                hiring_recommendation = f"Candidate {candidate_name} is highly recommended for the {job_role} position, demonstrating exceptional technical mastery and professional soft skills throughout the interview."
+                overall_result = f"Candidate {candidate_name} showed clear strength in the interview and made a strong case for the {job_role} role through focused, credible responses."
+            elif overall_score >= 70:
+                hiring_recommendation = f"Candidate {candidate_name} is recommended for hire, showing solid competency and professional alignment with the requirements of the {job_role} role."
+                overall_result = f"Candidate {candidate_name} delivered a balanced interview performance with credible strengths and manageable gaps for the {job_role} role."
+            elif overall_score >= 45:
+                hiring_recommendation = f"Candidate {candidate_name} should be considered with reservations. While showing potential, specific technical or soft skill gaps were identified that may require additional support."
+                overall_result = f"Candidate {candidate_name} showed some relevant strengths but also important weaknesses that limit confidence in the {job_role} role."
+            else:
+                hiring_recommendation = f"Candidate {candidate_name} is not recommended for the {job_role} position at this time as their performance did not meet the expected proficiency levels for the role."
+                overall_result = f"Candidate {candidate_name} did not provide enough evidence of fit for the {job_role} role, and the interview raised concerns about readiness and depth."
         
         strengths = [s for s in technical_result if s["score"] >= 70][:3]
         weaknesses = [s for s in technical_result if s["score"] < 40][:2]
