@@ -38,7 +38,7 @@ from blob_storage import (
     delete_candidate_folder,
     get_latest_transcription_blob,
 )
-from evaluator import evaluate_candidate
+from services.evaluation import evaluate_candidate
 from interview_session import (
     PHASES,
     semantic_vad_check,

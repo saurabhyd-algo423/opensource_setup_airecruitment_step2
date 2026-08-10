@@ -18,16 +18,26 @@ Everything else lives in dedicated modules:
   routes_debug.py      — Blueprint: /api/debug/*, /api/healthcheck
   blob_storage.py      — Azure Blob Storage helpers  (unchanged)
   cosmos_db_connector.py — Cosmos DB connector       (unchanged)
-  evaluator.py         — Post-interview AI evaluation (unchanged)
+  services/evaluation/ — Post-interview AI evaluation (orchestrator, scoring, PDF report)
+  repositories/        — Cosmos DB access for the evaluation flow
 
 Run:
     cd backend
     python app.py
 """
 
+import logging
 import os
 
 from flask import Flask, request
+
+# ── Logging: one root configuration for the whole app. Without this, the
+# logger.info()/warning()/error() calls in services/evaluation/* and
+# repositories/* have no handler and are silently dropped. ───────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 # ── Config must be imported first (triggers load_dotenv) ─────────────────────
 from config import (

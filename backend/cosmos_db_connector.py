@@ -187,6 +187,15 @@ def _sdk_client() -> "CosmosClient":
         raise RuntimeError(f"Cosmos DB error {e.status_code}: {e.message}") from e
 
 
+def get_cosmos_client() -> "CosmosClient":
+    """
+    Public entry point to the single, cached CosmosClient shared across the
+    whole backend. Other modules (e.g. repositories/evaluation_repo.py)
+    should use this instead of constructing their own CosmosClient.
+    """
+    return _sdk_client()
+
+
 def _sdk_query(container_name: str, sql: str) -> list:
     """Run any SQL query cross-partition. Returns list of documents."""
     container = (
