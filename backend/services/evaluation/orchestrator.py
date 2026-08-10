@@ -22,9 +22,9 @@ from services.evaluation.text_builders import transform_resume_to_text, transfor
 from services.evaluation.quality_checks import (
     extract_interview_duration, extract_qa_by_phase, count_meaningful_answers,
 )
-from services.evaluation.technical_scoring import evaluate_technical, get_grouped_technical_skills
-from services.evaluation.soft_skills_scoring import evaluate_soft_skills
-from services.evaluation.pdf_report import build_pdf, get_recommendation
+from services.evaluation.scoring.technical_scoring import evaluate_technical, get_grouped_technical_skills
+from services.evaluation.scoring.soft_skills_scoring import evaluate_soft_skills
+from services.evaluation.report.pdf_report import build_pdf, get_recommendation
 from services.evaluation.settings import PDF_OUTPUT_DIR, TEMPERATURE, MAX_TOKENS
 from config import openai_client, AZURE_OAI_DEPLOYMENT
 
