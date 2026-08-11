@@ -26,6 +26,7 @@ from services.evaluation.scoring.technical_scoring import evaluate_technical, ge
 from services.evaluation.scoring.soft_skills_scoring import evaluate_soft_skills
 from services.evaluation.report.pdf_report import build_pdf, get_recommendation
 from services.evaluation.settings import PDF_OUTPUT_DIR, TEMPERATURE, MAX_TOKENS
+from services.evaluation import prompts
 from config import openai_client, AZURE_OAI_DEPLOYMENT
 
 logger = logging.getLogger(__name__)
@@ -151,106 +152,18 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
         top_technical_text = ', '.join([f'{s["name"]} ({s["score"]})' for s in top_technical])
         soft_skills_text = ', '.join([f'{s["name"]} ({s["score"]})' for s in soft_skills_result])
 
-        combined_prompt = f"""You are an expert hiring manager and technical recruiter providing a final candidate evaluation.
-
-CANDIDATE: {candidate_name}
-ROLE: {job_role}
-DECISION: {rating}
-
-TECHNICAL STRENGTHS: {', '.join(tech_strengths) if tech_strengths else 'No significant strengths'}
-TECHNICAL WEAKNESSES: {', '.join(tech_weaknesses) if tech_weaknesses else 'No significant weaknesses'}
-SOFT SKILLS STRENGTHS: {', '.join(soft_strengths) if soft_strengths else 'No significant strengths'}
-SOFT SKILLS WEAKNESSES: {', '.join(soft_weaknesses) if soft_weaknesses else 'No significant weaknesses'}
-
-AVERAGE TECH SCORE: {tech_avg:.1f}/100
-AVERAGE SOFT SCORE: {soft_avg:.1f}/100
-
-TOP TECHNICAL SKILLS:
-{top_technical_text}
-
-SOFT SKILLS:
-{soft_skills_text}
-
-INTERVIEW HIGHLIGHTS:
-{transcription}
-
-========================
-TASK
-========================
-
-Generate a STRICT JSON response with EXACTLY the following structure:
-
-{{
-  "hiring_recommendation": "2-3 sentence decision justification",
-  "executive_summary": "2-3 sentence overall evaluation summary"
-}}
-
-========================
-CRITICAL RULES
-========================
-
-1. OUTPUT FORMAT
-
-- Return ONLY valid JSON
-- No extra text, no markdown, no explanations
-- No trailing commas
-
-2. CONSISTENCY (VERY IMPORTANT)
-
-- Both fields MUST reflect the SAME evaluation
-- NO contradictions allowed
-- Summary must align with decision: {rating}
-
-3. TONE CONTROL (BASED ON DECISION)
-
-- If decision is negative → be direct, critical, and highlight gaps clearly
-- If decision is neutral → balanced evaluation
-- If decision is positive → confident but specific
-
-4. NO GENERIC LANGUAGE
-DO NOT use vague phrases like:
-
-- "has potential"
-- "good candidate"
-- "can improve"
-- "strong foundation"
-UNLESS clearly justified with evidence
-
-5. NO SCORE MENTION
-
-- Do NOT include numeric scores or percentages in output
-
-6. NO REPETITION
-
-- Do NOT repeat the same sentences in both fields
-- Each section must add unique value
-
-7. SPECIFICITY
-
-- Use actual strengths, weaknesses, and interview insights
-- Avoid generic summaries
-
-8. INTERNAL VALIDATION
-
-- Ensure output is valid JSON before responding
-- Ensure both sections are aligned with the decision
-
-========================
-FINAL INSTRUCTION
-========================
-
-If the decision is negative, BOTH outputs must clearly reflect rejection.
-Do NOT soften language in the summary.
-
-Return ONLY JSON.
-"""
+        combined_prompt = prompts.hiring_recommendation_prompt(
+            candidate_name, job_role, rating,
+            tech_strengths, tech_weaknesses, soft_strengths, soft_weaknesses,
+            tech_avg, soft_avg, top_technical_text, soft_skills_text, transcription,
+        )
 
         logger.info("Step 7/9 — generating hiring recommendation")
         try:
             combined_response = openai_client.chat.completions.create(
                 model=AZURE_OAI_DEPLOYMENT,
                 messages=[
-                    {"role": "system", "content": "You are a professional hiring manager and technical recruiter."},
+                    {"role": "system", "content": prompts.hiring_recommendation_system()},
                     {"role": "user", "content": combined_prompt}
                 ],
                 temperature=TEMPERATURE,
