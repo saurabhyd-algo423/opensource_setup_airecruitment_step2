@@ -21,7 +21,7 @@ from blob_storage import (
     upload_recording,
     get_latest_transcription_blob,
 )
-from interview_session import PHASES, auto_save_session
+from services.interview_session import PHASES, auto_save_session
 from services.evaluation import evaluate_candidate
 from email_service import send_hr_notification_email
 from notification_service import save_notification, get_notifications, mark_notifications_read

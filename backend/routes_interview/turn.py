@@ -6,7 +6,7 @@ import datetime
 from flask import request, jsonify, Response
 
 from config import interview_sessions, sessions_lock
-from interview_session import (
+from services.interview_session import (
     PHASES,
     is_role_confirmation_yes,
     is_role_confirmation_no,

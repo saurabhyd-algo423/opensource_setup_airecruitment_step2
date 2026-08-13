@@ -2,14 +2,14 @@
 Transcript quality helpers: interview duration, Q&A grouping by phase, and
 counting how many candidate answers actually had substance.
 
-PHASE_ORDER used to be redeclared here as its own copy — it now imports the
-single source of truth (interview_session.PHASES) instead.
+PHASE_ORDER imports the single source of truth from the refactored service
+package instead of the legacy monolithic interview_session module.
 """
 from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Dict
 
-from interview_session import PHASES as PHASE_ORDER
+from services.interview_session import PHASES as PHASE_ORDER
 
 
 def extract_interview_duration(transcript_data: Dict[str, Any]) -> Dict[str, Any]:

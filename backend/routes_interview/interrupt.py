@@ -7,7 +7,7 @@ import datetime
 from flask import request, jsonify, Response
 
 from config import interview_sessions, sessions_lock
-from interview_session import (
+from services.interview_session import (
     PHASES,
     get_remaining_text,
     get_ai_response,
