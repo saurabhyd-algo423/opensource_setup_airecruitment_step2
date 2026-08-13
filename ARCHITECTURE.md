@@ -27,7 +27,7 @@ graph TD
     subgraph Backend [Flask Backend]
         StartAPI["/api/startInterview<br/>routes_interview/start.py"]:::process
         TurnAPI["/api/userResponseStream<br/>routes_interview/turn.py"]:::process
-        Session[interview_session.py:<br/>phase machine, turn generation]:::process
+        Session["services/interview_session/<br/>phase machine, turn generation"]:::process
         Prompts[prompts.py:<br/>system / VAD / interrupt / nudge prompts]:::process
     end
 
@@ -69,8 +69,8 @@ graph TD
 
 ### Interview Session Lifecycle
 
-1. **Start** — `POST /api/startInterview` (`routes_interview/start.py`) fetches the resume + linked JD from Cosmos DB, creates the in-memory session (`interview_session.create_session()`), and returns the AI's opening greeting.
-2. **Live turns** — every candidate answer streams through `POST /api/userResponseStream` (`routes_interview/turn.py`); `interview_session.py`'s phase machine tracks progress across 9 phases (`GREETING` → `ROLE_CONFIRMATION` → `EXPERIENCE_DEEP_DIVE` → `PROJECTS_DISCUSSION` → `SKILLS_COVERAGE` → `JD_ALIGNMENT` → `BEHAVIORAL` → `CANDIDATE_QUESTIONS` → `CLOSING`) and decides when to advance.
+1. **Start** — `POST /api/startInterview` (`routes_interview/start.py`) fetches the resume + linked JD from Cosmos DB, creates the in-memory session (`services.interview_session.create_session()`), and returns the AI's opening greeting.
+2. **Live turns** — every candidate answer streams through `POST /api/userResponseStream` (`routes_interview/turn.py`); `services.interview_session`'s phase machine tracks progress across 9 phases (`GREETING` → `ROLE_CONFIRMATION` → `EXPERIENCE_DEEP_DIVE` → `PROJECTS_DISCUSSION` → `SKILLS_COVERAGE` → `JD_ALIGNMENT` → `BEHAVIORAL` → `CANDIDATE_QUESTIONS` → `CLOSING`) and decides when to advance.
 3. **Silence & interrupts** — `routes_interview/nudge.py` and `routes_interview/interrupt.py` handle a silent or stuck candidate (nudges) and an over-long answer (AI-initiated interrupt), both driven by dedicated prompts in `backend/prompts.py`.
 4. **Autosave** — the transcript and recording are uploaded to Blob Storage throughout the interview, not only at the end, so a dropped connection never loses the session.
 5. **Housekeeping** — a daemon thread evicts idle sessions from the in-memory session store after 2 hours, force-saving any unsaved transcript first.
@@ -151,7 +151,7 @@ graph TD
     end
 
     subgraph Business [Business Logic Layer]
-        IS["interview_session.py<br/>phase machine, turn generation"]:::biz
+        IS["services/interview_session/<br/>phase machine, turn generation"]:::biz
         PR["prompts.py<br/>interview prompts"]:::biz
         SS["speech_service.py<br/>Speech/ICE token issuance"]:::biz
         EV["services/evaluation/<br/>orchestrator, scoring/, report/, prompts.py"]:::biz
@@ -181,7 +181,7 @@ graph TD
 | Routes | `routes_avatar.py` | SPA serving, `/api/config`, Speech/ICE token endpoints, avatar client registration |
 | Routes | `routes_interview/` | Interview lifecycle — split into `start.py`, `turn.py`, `interrupt.py`, `nudge.py`, `session.py` (one Blueprint, `interview_bp`, shared across all five) |
 | Routes | `routes_debug.py` | `/api/debug/*` and `/api/healthcheck` |
-| Business logic | `interview_session.py` | Session state, the 9-phase machine, turn generation, silence/interrupt handling |
+| Business logic | `services/interview_session/` | Session state, 9-phase machine, turn generation, silence/interrupt handling (package) |
 | Business logic | `prompts.py` | Every LLM prompt used during the *live* interview |
 | Business logic | `speech_service.py` | Azure Speech token + WebRTC ICE token issuance |
 | Business logic | `services/evaluation/` | Post-interview scoring, split into `orchestrator.py`, `scoring/` (technical + soft skills), `report/` (PDF builder + `helper.py`), `prompts.py`, `text_builders.py`, `quality_checks.py`, `settings.py` |

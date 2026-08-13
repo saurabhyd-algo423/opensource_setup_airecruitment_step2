@@ -2,7 +2,7 @@
 Azure OpenAI calls, only the classifiers and text checks that run before
 any GPT call is made."""
 
-import interview_session as isess
+from services import interview_session as isess
 
 
 # ── role confirmation classifiers ───────────────────────────────────────────

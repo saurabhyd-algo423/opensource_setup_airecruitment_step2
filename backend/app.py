@@ -12,7 +12,7 @@ Responsibilities of this file (and ONLY this file):
 Everything else lives in dedicated modules:
   config.py            — env vars, shared state, openai_client
   speech_service.py    — Azure Speech / ICE token helpers
-  interview_session.py — all interview business logic
+  services/interview_session/ — live interview session service (package)
   routes_avatar.py     — Blueprint: /, /api/config, /api/getSpeechToken, etc.
   routes_interview.py  — Blueprint: /api/startInterview, /api/userResponse, etc.
   routes_debug.py      — Blueprint: /api/debug/*, /api/healthcheck

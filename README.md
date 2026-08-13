@@ -29,7 +29,7 @@ see the diagrams in [`docs/KT/`](docs/KT/) — in particular
 backend/
   app.py                        Flask app factory + entry point
   config.py                     env vars, shared OpenAI client, in-memory session store
-  prompts.py                    every LLM prompt used by the live interview flow
+  prompts.py                    live interview LLM prompt templates
   routes_avatar.py               /, /api/config, /api/getSpeechToken, /api/connectAvatar
   routes_interview/              interview lifecycle routes (package)
     __init__.py                  defines interview_bp, imports the submodules below
@@ -39,7 +39,6 @@ backend/
     nudge.py                     semanticVad, nudgeCandidate, analyzeCandidate, aiInterruptStream
     session.py                   sessionStatus, saveTranscription, uploadRecording, finalizeInterview, notifications
   routes_debug.py                /api/debug/*, /api/healthcheck
-  interview_session.py           session state, phase machine, turn generation, nudges/interrupts
   speech_service.py              Azure Speech token + WebRTC ICE token issuance
   cosmos_db_connector/           Cosmos DB access (package)
     __init__.py                  re-exports the full public API
@@ -56,6 +55,17 @@ backend/
   repositories/
     evaluation_repo.py           Cosmos DB access for the evaluation flow
   services/
+    interview_session/           live interview session service (package)
+      __init__.py                 re-exports public session functions & constants
+      phases_config.py            phase names & duration limits (PHASES, PHASE_MINS)
+      phase_manager.py            phase state machine & transition rules
+      session_factory.py          session state initialization (create_session)
+      response_generation.py     AI response generation & sentence streaming
+      speech_analysis.py          semantic VAD & candidate interrupt analysis
+      prompts.py                  system prompt templates & nudge/VAD prompt text
+      text_helpers.py             role confirmation & answer-quality pure checks
+      transcription.py            autosave & turn persistence helpers
+      nudges.py                   silence & stuck-candidate nudges
     evaluation/
       __init__.py                 re-exports evaluate_candidate()
       orchestrator.py             evaluate_candidate() — coordinates the whole flow
@@ -216,7 +226,7 @@ Once `/api/finalizeInterview` is called, a background thread runs
 Every LLM prompt used in this flow lives in one file:
 `backend/services/evaluation/prompts.py`. Prompts for the *live* interview
 (the main system prompt, semantic VAD, AI-interrupt decisions, silence
-nudges) live separately in `backend/prompts.py`, since that's a distinct
+nudges) live in `backend/services/interview_session/prompts.py` (and `backend/prompts.py`), since that's a distinct
 concern from post-interview scoring.
 
 ## Testing
