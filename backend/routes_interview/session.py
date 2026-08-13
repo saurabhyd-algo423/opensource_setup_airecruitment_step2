@@ -1,0 +1,221 @@
+"""
+Session lifecycle: status polling, periodic transcript/recording saves,
+finalizing the interview (which kicks off background AI evaluation), and
+the HR notification bell that surfaces evaluation results.
+"""
+
+import re
+import json
+import datetime
+import threading
+import tempfile
+import os
+import time
+import traceback as _tb
+
+from flask import request, jsonify
+
+from config import interview_sessions, sessions_lock
+from blob_storage import (
+    blob_storage_configured,
+    upload_recording,
+    get_latest_transcription_blob,
+)
+from interview_session import PHASES, auto_save_session
+from services.evaluation import evaluate_candidate
+from email_service import send_hr_notification_email
+from notification_service import save_notification, get_notifications, mark_notifications_read
+
+from . import interview_bp
+
+
+def _process_background_evaluation(resume_id: str) -> None:
+    """
+    Downloads the latest transcript from Blob Storage, runs the AI evaluator,
+    and writes results back to Cosmos DB.  Runs in a daemon thread.
+    """
+    try:
+        time.sleep(3)   # give the final transcription upload a moment to complete
+
+        transcript_data = get_latest_transcription_blob(resume_id)
+        if not transcript_data:
+            print(f"[Eval] No transcript found in Blob for {resume_id}")
+            return
+
+        with tempfile.NamedTemporaryFile(
+                delete=False, suffix=".json", mode="w", encoding="utf-8") as tf:
+            json.dump(transcript_data, tf)
+            temp_path = tf.name
+
+        print(f"[Eval] Starting AI Evaluation for Resume: {resume_id}")
+        success, _results, error = evaluate_candidate(resume_id, temp_path)
+
+        if success:
+            print(f"[Eval] Successfully updated Cosmos DB for {resume_id}")
+            send_hr_notification_email(_results)  # terminal print
+            save_notification(_results)            # persist to Cosmos DB for HR portal
+        else:
+            print(f"[Eval] Evaluation failed: {error}")
+
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+    except Exception as e:
+        print(f"[Eval] Critical background error: {e}")
+
+
+@interview_bp.route("/api/sessionStatus")
+def api_session_status():
+    sid = request.args.get("session_id", "")
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+    if not state:
+        return jsonify({"error": "Session not found"}), 404
+    elapsed = (datetime.datetime.now() - state["interview_start"]).seconds
+    return jsonify({
+        "active":           state["active"],
+        "phase":            PHASES[state["current_phase"]],
+        "phase_index":      state["current_phase"],
+        "elapsed_seconds":  elapsed,
+        "skills_covered":   len(state["covered_skills"]),
+        "total_skills":     len(state["resume_skills"]),
+        "jd_covered":       len(state["covered_jd"]),
+        "total_jd":         len(state["jd_skills"]),
+        "projects_covered": len(state["covered_projects"]),
+        "total_projects":   len(state["projects"]),
+    })
+
+
+@interview_bp.route("/api/saveTranscription", methods=["POST"])
+def api_save_transcription():
+    """
+    Called by the frontend:
+      • Every 30 s  → save_reason = "background"
+      • On finish   → save_reason = "final"
+      • On tab close (sendBeacon) → save_reason = "emergency"
+    """
+    data = request.get_json(silent=True) or {}
+    sid  = data.get("session_id", "")
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+    if not state:
+        return jsonify({"error": "Session not found"}), 404
+
+    save_reason = data.get("save_reason", "background")
+    resume_id   = state.get("resume_id", "unknown")
+
+    if not blob_storage_configured():
+        return jsonify({
+            "error": "Blob Storage not configured",
+            "hint":  "Add AZURE_BLOB_CONNECTION_STRING to .env",
+        }), 503
+
+    ok = auto_save_session(sid, state, save_reason=save_reason)
+    if not ok:
+        return jsonify({"error": "Upload failed — check server logs"}), 500
+
+    safe_rid = re.sub(r"[^A-Za-z0-9_\-.]", "_", resume_id)
+    resp = {
+        "ok":          True,
+        "resume_id":   resume_id,
+        "turns_saved": len(state["transcription"]),
+        "save_reason": save_reason,
+        "folder":      f"{safe_rid}/",
+    }
+    if save_reason == "final":
+        resp["note"] = ("Previous interview files deleted. "
+                        "Folder now contains only the current session's final files.")
+    return jsonify(resp)
+
+
+@interview_bp.route("/api/uploadRecording", methods=["POST"])
+def api_upload_recording():
+    """
+    Receives a WebM recording blob from the browser MediaRecorder.
+    Blob path: {resume_id}/recording_{timestamp}.webm
+    The timestamp is shared with the transcription file (set by auto_save_session
+    on final save) so both files are co-located with the same timestamp.
+    """
+    sid = (request.form.get("session_id") or "").strip()
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+    if not state:
+        return jsonify({"error": "Session not found"}), 404
+
+    recording_file = request.files.get("recording")
+    if not recording_file:
+        return jsonify({"error": "No 'recording' file in request"}), 400
+
+    if not blob_storage_configured():
+        return jsonify({
+            "error": "Azure Blob Storage is not configured",
+            "hint":  "Add AZURE_BLOB_CONNECTION_STRING to .env",
+        }), 503
+
+    resume_id    = state.get("resume_id", "unknown")
+    content_type = recording_file.content_type or "video/webm"
+    timestamp    = (state.get("final_folder_ts") or
+                    datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))
+
+    try:
+        recording_bytes = recording_file.read()
+        blob_info = upload_recording(resume_id, recording_bytes, content_type, timestamp)
+        print(f"[Interview] Recording saved -> {blob_info['blob_url']}")
+        return jsonify({"ok": True, "resume_id": resume_id, "blob": blob_info})
+    except Exception as e:
+        _tb.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@interview_bp.route("/api/finalizeInterview", methods=["POST"])
+def api_finalize_interview():
+    """
+    Called by the frontend when the interview ends.
+    Launches the evaluation in a background thread so the UI is never blocked.
+    """
+    data = request.get_json(silent=True) or {}
+    sid  = data.get("session_id")
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+        if not state:
+            return jsonify({"error": "Session not found"}), 404
+        resume_id = state.get("resume_id")
+
+    threading.Thread(
+        target=_process_background_evaluation, args=(resume_id,), daemon=True
+    ).start()
+    return jsonify({"ok": True, "message": "Evaluation started in background"})
+
+
+@interview_bp.route("/api/notifications", methods=["GET", "OPTIONS"])
+def api_get_notifications():
+    """
+    Returns interview-completion notifications stored in Cosmos DB.
+    Query param: ?unread_only=true  to filter unread notifications only.
+    """
+    if request.method == "OPTIONS":
+        return jsonify({"ok": True})
+
+    unread_only = request.args.get("unread_only", "false").lower() == "true"
+    notifications = get_notifications(unread_only=unread_only)
+    return jsonify({"notifications": notifications, "count": len(notifications)})
+
+
+@interview_bp.route("/api/notifications/mark-read", methods=["POST", "OPTIONS"])
+def api_mark_notifications_read():
+    """
+    Marks a list of notification IDs as read.
+    Body: { "ids": ["id1", "id2", ...] }
+    """
+    if request.method == "OPTIONS":
+        return jsonify({"ok": True})
+
+    data = request.get_json(silent=True) or {}
+    ids  = data.get("ids", [])
+    if not ids:
+        return jsonify({"error": "No ids provided"}), 400
+    ok = mark_notifications_read(ids)
+    return jsonify({"ok": ok})
