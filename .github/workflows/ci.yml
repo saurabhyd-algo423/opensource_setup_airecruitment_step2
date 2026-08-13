@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, Abhishek_Dev]
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (lint + test)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install runtime deps
+        run: |
+          python -m pip install --upgrade pip
+          sed -i 's/=\([0-9]\)/==\1/g' requirements.txt
+          pip install -r requirements.txt
+
+      - name: Install dev deps
+        run: pip install ruff pytest
+
+      - name: Lint (ruff)
+        run: ruff check backend tests
+
+      - name: Tests (pytest)
+        run: python -m pytest -q
+
+      - name: Compile check
+        working-directory: backend
+        run: python -m compileall -q .

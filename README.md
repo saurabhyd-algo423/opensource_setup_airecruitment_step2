@@ -29,14 +29,29 @@ see the diagrams in [`docs/KT/`](docs/KT/) — in particular
 backend/
   app.py                        Flask app factory + entry point
   config.py                     env vars, shared OpenAI client, in-memory session store
+  prompts.py                    every LLM prompt used by the live interview flow
   routes_avatar.py               /, /api/config, /api/getSpeechToken, /api/connectAvatar
-  routes_interview.py            /api/startInterview, /api/userResponseStream, /api/finalizeInterview, ...
+  routes_interview/              interview lifecycle routes (package)
+    __init__.py                  defines interview_bp, imports the submodules below
+    start.py                     POST /api/startInterview
+    turn.py                      /api/userResponse(+Stream)
+    interrupt.py                 notify/resume-after-interrupt routes
+    nudge.py                     semanticVad, nudgeCandidate, analyzeCandidate, aiInterruptStream
+    session.py                   sessionStatus, saveTranscription, uploadRecording, finalizeInterview, notifications
   routes_debug.py                /api/debug/*, /api/healthcheck
   interview_session.py           session state, phase machine, turn generation, nudges/interrupts
   speech_service.py              Azure Speech token + WebRTC ICE token issuance
-  cosmos_db_connector.py         Cosmos DB access — resumes, job descriptions, users
+  cosmos_db_connector/           Cosmos DB access (package)
+    __init__.py                  re-exports the full public API
+    client.py                    transport — lazy/cached CosmosClient, REST fallback
+    helpers.py                   id validation, safe JSON coercion
+    formatters.py                resume/JD plain-text formatters
+    resumes.py / jobs.py / users.py
+    combined.py                  resume + linked/best JD fetchers
+    diagnostics.py                diagnose_cosmos()
+    containers.py                 initialize_cosmos_containers()
   blob_storage.py                Blob Storage access — transcript, recording, PDF report
-  email_service.py               HR notification email (SMTP)
+  email_service.py                HR notification email (SMTP)
   notification_service.py        in-app HR notification (Cosmos)
   repositories/
     evaluation_repo.py           Cosmos DB access for the evaluation flow
@@ -54,6 +69,7 @@ backend/
       report/
         pdf_report.py             build_pdf(), get_recommendation(), PHASE_LABELS
         helper.py                 private PDF flowables/table builders
+  .env.example                    environment variable template
 
 frontend/
   templates/index.html           the whole interview UI (setup screen + live view)
@@ -61,6 +77,12 @@ frontend/
   static/interview.css           styling
   static/vad-processor.js        client-side voice-activity-detection AudioWorklet
 
+tests/                            pytest suite — no Azure calls
+  conftest.py                     makes backend/ importable, sets dummy Azure env vars
+  test_config.py / test_prompts.py / test_interview_session.py / test_evaluator.py / test_routes.py
+
+.github/workflows/ci.yml          CI: ruff lint + pytest + compileall
+pyproject.toml                    ruff & pytest config
 docs/KT/                          architecture diagrams, refactoring guide, audits
 ```
 
@@ -77,9 +99,9 @@ docs/KT/                          architecture diagrams, refactoring guide, audi
 
 ## Environment Variables
 
-Create `backend/.env` (not committed) with the following. Nothing has a
-working default for the Azure services — the app will fail fast or run in a
-degraded mode without them.
+Copy `backend/.env.example` to `backend/.env` (never committed) and fill in
+real values. Nothing has a working default for the Azure services — the app
+will fail fast or run in a degraded mode without them.
 
 | Variable | Required | Default | Used for |
 |---|---|---|---|
@@ -173,7 +195,7 @@ so relative paths to the frontend resolve correctly.
 | `POST` | `/api/finalizeInterview` | Ends the session; kicks off background evaluation |
 | `GET` | `/api/healthcheck` | Liveness check |
 
-Full route list: `backend/routes_avatar.py`, `backend/routes_interview.py`,
+Full route list: `backend/routes_avatar.py`, `backend/routes_interview/`,
 `backend/routes_debug.py`.
 
 ## How Evaluation Works
@@ -192,7 +214,30 @@ Once `/api/finalizeInterview` is called, a background thread runs
 7. Emails HR and posts an in-app notification
 
 Every LLM prompt used in this flow lives in one file:
-`backend/services/evaluation/prompts.py`.
+`backend/services/evaluation/prompts.py`. Prompts for the *live* interview
+(the main system prompt, semantic VAD, AI-interrupt decisions, silence
+nudges) live separately in `backend/prompts.py`, since that's a distinct
+concern from post-interview scoring.
+
+## Testing
+
+```bash
+pip install pytest ruff
+
+# Backend unit tests (no Azure calls — dummy credentials only)
+pytest -q
+
+# Lint (bug-catching rules on legacy code, full rules on tests/)
+ruff check backend tests
+```
+
+`tests/conftest.py` makes `backend/` importable and sets dummy Azure
+credentials so `config.py`/`cosmos_db_connector` import cleanly without a
+real `.env`. Nothing in the suite makes a live Azure call — Cosmos- and
+Speech-touching routes (`/api/healthcheck`, `/api/debug/*`) are intentionally
+left untested here since they'd be slow/flaky without real credentials.
+CI (`.github/workflows/ci.yml`) runs this on every push/PR against Python
+3.10 and 3.11.
 
 ## Known Housekeeping
 

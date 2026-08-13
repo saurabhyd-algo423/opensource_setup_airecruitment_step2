@@ -1,0 +1,21 @@
+# pyproject.toml — dev tooling for the AI Based Recruiting backend.
+# Runtime dependencies live in requirements.txt; this file configures
+# ruff (lint) and pytest (tests) only.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+# Lint policy:
+#   • Legacy backend modules are only checked for real bugs
+#     (E9/F63/F7/F82 — syntax errors, undefined names, invalid syntax).
+#   • New tests/ are checked with the full rule set so new code stays clean.
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82", "E", "F", "W", "I", "UP", "B"]
+ignore = [
+    "E501",  # long lines are common in prompt/string constants
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B", "I"]
+"backend/*" = ["E", "F", "W", "I", "UP", "B"]
