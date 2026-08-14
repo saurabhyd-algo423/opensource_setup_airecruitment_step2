@@ -1,13 +1,15 @@
 """
 prompts.py
 ==========
-All AI system-prompt text used by the interview session logic:
-  - SYS_PROMPT               — main interviewer system prompt (formatted per session)
+All AI system-prompt text used by the interview session logic.
+
+CONSTANTS (raw prompt text — use directly in calling code):
+  - SYS_PROMPT               — main interviewer system prompt (template with {placeholders})
   - _VAD_SYS                 — semantic voice-activity-detector system prompt
   - _CANDIDATE_ANALYSIS_SYS  — AI interrupt-decision system prompt
-  - _NUDGE_PROMPTS           — silence / stuck-candidate nudge instructions
+  - _NUDGE_PROMPTS           — silence / stuck-candidate nudge instructions (dict)
 
-Moved verbatim from interview_session.py. No wording changed.
+All prompt text moved verbatim from interview_session.py. No wording changed.
 """
 
 # ══════════════════════════════════════════════════════════════════════════════
