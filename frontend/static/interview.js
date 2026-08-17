@@ -1937,7 +1937,7 @@ const _ENERGY_LATCH_MS  = 1500;  // ms of no speech before silence is confirmed
 /* ── Approach 4: Prosody & Intonation Analysis ──
    Silero/energy only tell us "sound or no sound". These two signals add
    *why* a pause is happening: a rising pitch contour (server-side, from
-   vad-server.py) or a trailing filler word ("umm", "so", "like…") both
+   vad_server.py) or a trailing filler word ("umm", "so", "like…") both
    mean the candidate is very likely still mid-thought. Either one keeps
    the silence timers from confirming silence for a short grace window —
    it never submits or nudges by itself, it only delays those decisions. */
@@ -2630,7 +2630,7 @@ function _connectVadSocket() {
          wait for Azure to also finalize a new STT phrase. */
       _cancelTurnGrace('renewed speech (Silero VAD)');
     }
-    /* ── Approach 4: prosody cue from vad-server.py ──
+    /* ── Approach 4: prosody cue from backend/vad_server.py ──
        A rising pitch contour (not fading in energy) means "still talking"
        even through a brief VAD-silent gap — refresh the hold, don't touch
        _lastEnergyMs/_hadEnergyThisTurn so submission logic is unaffected. */
