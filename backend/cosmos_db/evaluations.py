@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 from azure.cosmos import exceptions
 
-from cosmos_db_connector import (
+from .client import (
     get_cosmos_client,
     COSMOS_DATABASE,
     COSMOS_RESUME_CONTAINER,

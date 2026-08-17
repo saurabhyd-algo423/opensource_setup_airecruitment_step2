@@ -16,15 +16,15 @@ import traceback as _tb
 from flask import request, jsonify
 
 from config import interview_sessions, sessions_lock
-from blob_storage import (
+from services.blob_storage import (
     blob_storage_configured,
     upload_recording,
     get_latest_transcription_blob,
 )
 from services.interview_session import PHASES, auto_save_session
 from services.evaluation import evaluate_candidate
-from email_service import send_hr_notification_email
-from notification_service import save_notification, get_notifications, mark_notifications_read
+from services.email_service import send_hr_notification_email
+from services.notification_service import save_notification, get_notifications, mark_notifications_read
 
 from . import interview_bp
 

@@ -25,6 +25,7 @@ from .combined import (
 )
 from .diagnostics import diagnose_cosmos
 from .containers import initialize_cosmos_containers
+from .evaluations import save_evaluation, update_resume_state
 
 __all__ = [
     "_SDK",
@@ -43,4 +44,6 @@ __all__ = [
     "fetch_resume_with_linked_jd",
     "diagnose_cosmos",
     "initialize_cosmos_containers",
+    "save_evaluation",
+    "update_resume_state",
 ]

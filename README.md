@@ -29,32 +29,30 @@ see the diagrams in [`docs/KT/`](docs/KT/) — in particular
 backend/
   app.py                        Flask app factory + entry point
   config.py                     env vars, shared OpenAI client, in-memory session store
-  prompts.py                    live interview LLM prompt templates
-  routes_avatar.py               /, /api/config, /api/getSpeechToken, /api/connectAvatar
-  routes_interview/              interview lifecycle routes (package)
-    __init__.py                  defines interview_bp, imports the submodules below
-    start.py                     POST /api/startInterview
-    turn.py                      /api/userResponse(+Stream)
-    interrupt.py                 notify/resume-after-interrupt routes
-    nudge.py                     semanticVad, nudgeCandidate, analyzeCandidate, aiInterruptStream
-    session.py                   sessionStatus, saveTranscription, uploadRecording, finalizeInterview, notifications
-  routes_debug.py                /api/debug/*, /api/healthcheck
-  speech_service.py              Azure Speech token + WebRTC ICE token issuance
-  cosmos_db_connector/           Cosmos DB access (package)
-    __init__.py                  re-exports the full public API
-    client.py                    transport — lazy/cached CosmosClient, REST fallback
-    helpers.py                   id validation, safe JSON coercion
-    formatters.py                resume/JD plain-text formatters
-    resumes.py / jobs.py / users.py
-    combined.py                  resume + linked/best JD fetchers
-    diagnostics.py                diagnose_cosmos()
-    containers.py                 initialize_cosmos_containers()
-  blob_storage.py                Blob Storage access — transcript, recording, PDF report
-  email_service.py                HR notification email (SMTP)
-  notification_service.py        in-app HR notification (Cosmos)
-  repositories/
-    evaluation_repo.py           Cosmos DB access for the evaluation flow
-  services/
+  routes/                       Flask HTTP Blueprints (package)
+    avatar.py                   /, /api/config, /api/getSpeechToken, /api/connectAvatar
+    debug.py                    /api/debug/*, /api/healthcheck
+    interview/                  interview lifecycle routes
+      __init__.py                defines interview_bp, imports submodules below
+      start.py                   POST /api/startInterview
+      turn.py                    /api/userResponse(+Stream)
+      interrupt.py               notify/resume-after-interrupt routes
+      nudge.py                   nudgeCandidate, analyzeCandidate, aiInterruptStream
+      session.py                 sessionStatus, saveTranscription, uploadRecording, finalizeInterview, notifications
+  cosmos_db/                    Cosmos DB client & entity repositories
+    __init__.py                re-exports the full Cosmos public API
+    client.py                  transport — lazy/cached CosmosClient, REST fallback
+    helpers.py                 id validation, safe JSON coercion
+    formatters.py              resume/JD plain-text formatters
+    resumes.py / jobs.py / users.py / evaluations.py
+    combined.py                resume + linked/best JD fetchers
+    diagnostics.py             diagnose_cosmos()
+    containers.py              initialize_cosmos_containers()
+  services/                     Business domain & integration services
+    speech_service.py            Azure Speech token + WebRTC ICE token issuance
+    blob_storage.py              Blob Storage access — transcript, recording, PDF report
+    email_service.py             HR notification email (SMTP)
+    notification_service.py     in-app HR notification (Cosmos)
     interview_session/           live interview session service (package)
       __init__.py                 re-exports public session functions & constants
       phases_config.py            phase names & duration limits (PHASES, PHASE_MINS)

@@ -26,7 +26,7 @@ from config import (
     TURN_SUBMIT_DELAY_MS, SEMANTIC_VAD_MIN_WORDS, SEMANTIC_VAD_TIMEOUT_MS,
     clients, clients_lock,
 )
-from speech_service import get_speech_token, get_ice_token
+from services.speech_service import get_speech_token, get_ice_token
 
 avatar_bp = Blueprint("avatar", __name__)
 

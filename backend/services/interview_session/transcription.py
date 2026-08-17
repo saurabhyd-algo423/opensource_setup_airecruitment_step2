@@ -18,7 +18,7 @@ import threading
 import time
 
 from config import interview_sessions, sessions_lock
-from blob_storage import (
+from services.blob_storage import (
     blob_storage_configured,
     upload_transcription,
     check_candidate_folder_exists,

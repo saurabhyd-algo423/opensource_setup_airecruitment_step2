@@ -15,9 +15,9 @@ import time
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
-from blob_storage import upload_pdf, blob_storage_configured
+from services.blob_storage import upload_pdf, blob_storage_configured
 
-from repositories.evaluation_repo import get_resume, get_jd, save_evaluation, update_resume_state
+from cosmos_db.evaluations import get_resume, get_jd, save_evaluation, update_resume_state
 from services.evaluation.text_builders import transform_resume_to_text, transform_jd_to_text
 from services.evaluation.quality_checks import (
     extract_interview_duration, extract_qa_by_phase, count_meaningful_answers,

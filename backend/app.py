@@ -47,12 +47,12 @@ from config import (
     COSMOS_ENDPOINT, COSMOS_DATABASE,
     COSMOS_USERS_CONTAINER, COSMOS_RESUME_CONTAINER, COSMOS_JD_CONTAINER,
 )
-from cosmos_db_connector import check_endpoint_format
+from cosmos_db import check_endpoint_format
 
 # ── Blueprints ────────────────────────────────────────────────────────────────
-from routes_avatar    import avatar_bp
-from routes_interview import interview_bp
-from routes_debug     import debug_bp
+from routes.avatar    import avatar_bp
+from routes.interview import interview_bp
+from routes.debug     import debug_bp
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FLASK APPLICATION FACTORY
@@ -128,8 +128,8 @@ def _print_startup_diagnostics() -> None:
 
     # Attempt to initialize required cloud resources (containers/databases)
     try:
-        from blob_storage import init_blob_containers
-        from cosmos_db_connector import initialize_cosmos_containers
+        from services.blob_storage import init_blob_containers
+        from cosmos_db import initialize_cosmos_containers
 
         try:
             init_blob_containers()

@@ -9,8 +9,8 @@ from flask import request, jsonify
 import traceback as _tb
 
 from config import interview_sessions, sessions_lock
-from cosmos_db_connector import fetch_resume_with_linked_jd
-from blob_storage import blob_storage_configured
+from cosmos_db import fetch_resume_with_linked_jd
+from services.blob_storage import blob_storage_configured
 from services.interview_session import create_session, get_ai_response, auto_save_session
 
 from . import interview_bp
