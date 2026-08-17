@@ -2447,6 +2447,7 @@ async function toggleSetupCamera() {
       $('setup-cam-btn').classList.add('active');
       $('setup-cam-btn-txt').textContent = 'Disable Camera';
       camOn = true;
+      updateStartButtonState();
       console.log('[Camera] ON (setup screen)');
     } catch (err) {
       alert('Cannot access camera:\n' + err.message + '\nPlease allow camera access in your browser.');
@@ -2473,6 +2474,7 @@ function _shutCamera() {
   $('mic-pill').classList.remove('pip-active');
 
   camOn = false;
+  updateStartButtonState();
   console.log('[Camera] OFF');
 }
 
@@ -2497,6 +2499,7 @@ async function toggleSetupMic() {
       $('setup-mic-btn-txt').textContent = 'Disable Microphone';
       $('setup-mic-indicator').classList.add('active');
       micOn = true;
+      updateStartButtonState();
       console.log('[Mic] Pre-enabled in setup');
     } catch (err) {
       alert('Cannot access microphone:\n' + err.message + '\nPlease allow microphone access in your browser.');
@@ -2513,6 +2516,7 @@ function _shutSetupMic() {
   $('setup-mic-btn-txt').textContent = 'Enable Microphone';
   $('setup-mic-indicator').classList.remove('active');
   micOn = false;
+  updateStartButtonState();
   console.log('[Mic] OFF (setup)');
 }
 
@@ -2543,7 +2547,8 @@ function clearIdError() {
   el.style.display = 'none';
 }
 function updateStartButtonState() {
-  $('start-btn').disabled = !($('resume-id-input').value || '').trim();
+  const hasId = Boolean(($('resume-id-input')?.value || '').trim());
+  $('start-btn').disabled = !(hasId && camOn && micOn);
 }
 (function initIdValidation() {
   const input = $('resume-id-input');
@@ -2738,22 +2743,33 @@ async function setupAvatar() {
 
   const videoEl = $('avatar-video');
 
-  // Fallback: hide placeholder as soon as the <video> element actually starts playing.
-  // This covers edge cases where ontrack fires but the kind-check timing is missed
-  // (observed with Lisa and other Azure avatar characters that stream video slightly later).
-  videoEl.addEventListener('playing', () => {
+  /* ── Helper: reveal the avatar video and hide the placeholder ── */
+  function _showAvatarVideo(reason) {
+    if (videoEl.style.display === 'block') return; // already visible
     $('avatar-placeholder').style.display = 'none';
     videoEl.style.display = 'block';
-    console.log('[Avatar] Video playing (fallback trigger)');
-  }, { once: true });
+    console.log('[Avatar] Video revealed —', reason);
+  }
+
+  // Multiple event-based triggers — different browsers/SDK versions fire different ones
+  videoEl.addEventListener('playing',         () => _showAvatarVideo('playing event'),         { once: true });
+  videoEl.addEventListener('play',            () => _showAvatarVideo('play event'),             { once: true });
+  videoEl.addEventListener('loadedmetadata',  () => _showAvatarVideo('loadedmetadata event'),   { once: true });
+  videoEl.addEventListener('canplay',         () => _showAvatarVideo('canplay event'),           { once: true });
 
   pc.ontrack = evt => {
     if (!videoEl.srcObject) videoEl.srcObject = new MediaStream();
     videoEl.srcObject.addTrack(evt.track);
+    console.log('[Avatar] Track received — kind:', evt.track.kind);
     if (evt.track.kind === 'video') {
-      $('avatar-placeholder').style.display = 'none';
-      videoEl.style.display = 'block';
-      console.log('[Avatar] Video track live');
+      _showAvatarVideo('video ontrack');
+      // Force playback in case autoplay didn't start it
+      videoEl.play().catch(() => {});
+    }
+    // Even if audio-only arrives first, start a check loop so video shows
+    // as soon as video tracks appear (avatar audio often arrives before video)
+    if (evt.track.kind === 'audio') {
+      console.log('[Avatar] Audio track received — waiting for video track…');
     }
   };
 
@@ -2834,6 +2850,45 @@ async function setupAvatar() {
   try { await avatarSynth.startAvatarAsync(pc); }
   catch (err) { throw new Error('Avatar start failed: ' + err); }
   console.log('[Avatar] Connected and ready');
+
+  /* ── Post-connect: poll every 500 ms for up to 15 s to detect when WebRTC
+     video tracks actually arrive and force the <video> element visible.
+     Azure Avatar sometimes delivers tracks with a delay of several seconds
+     after startAvatarAsync resolves, so event-based triggers alone are not
+     sufficient — this polling loop catches the gap.                       ── */
+  (function _pollAvatarVideo() {
+    let _pollCount = 0;
+    const _pollId = setInterval(() => {
+      _pollCount++;
+      const src = videoEl.srcObject;
+      const hasVideo = src instanceof MediaStream && src.getVideoTracks().length > 0;
+      const hasAny   = src instanceof MediaStream && src.getTracks().length > 0;
+
+      if (hasVideo) {
+        _showAvatarVideo('poll — video track detected');
+        // Ensure playback is running
+        if (videoEl.paused) videoEl.play().catch(() => {});
+        clearInterval(_pollId);
+        return;
+      }
+
+      // Hard fallback after 8 s: if any track (audio) is present, show the
+      // element anyway — the video frame will appear once the encoder sends it.
+      if (_pollCount >= 16 && hasAny) {
+        _showAvatarVideo('poll fallback — audio track present, showing video area');
+        if (videoEl.paused) videoEl.play().catch(() => {});
+        clearInterval(_pollId);
+        return;
+      }
+
+      // Absolute fallback after 15 s: show regardless so the user isn't stuck
+      // staring at the placeholder — something arrived from Azure.
+      if (_pollCount >= 30) {
+        _showAvatarVideo('poll absolute fallback — 15s timeout');
+        clearInterval(_pollId);
+      }
+    }, 500);
+  })();
 }
 
 /* ════════════════════════════════════════════════════════════════════
@@ -3699,6 +3754,14 @@ async function startInterview() {
   $('setup-error').style.display = 'none';
   clearIdError();
 
+  if (!camOn || !micOn) {
+    const el = $('setup-error');
+    el.textContent = 'Please enable both Camera and Microphone before starting the interview.';
+    el.style.display = 'block';
+    updateStartButtonState();
+    return;
+  }
+
   if (!resumeId) { showIdError('Candidate ID is required.'); $('resume-id-input').focus(); return; }
   if (!uuidRe.test(resumeId)) {
     showIdError('Invalid Candidate ID — must contain a UUID. Visit /api/debug/resumes to see real IDs.');
@@ -3777,7 +3840,7 @@ async function startInterview() {
   } catch (e) {
     console.error('[startInterview]', e);
     const errMsg = e.message || 'Unknown error';
-    $('start-btn').disabled = false;
+    updateStartButtonState();
     setStatus('Error', 'error');
     hideOverlay();
     if ($('setup-screen').style.display !== 'none') {
