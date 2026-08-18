@@ -49,6 +49,9 @@ from config import (
 )
 from cosmos_db import check_endpoint_format
 
+# ── Services / SocketIO ────────────────────────────────────────────────────────
+from services.vad_service import socketio, init_vad_namespace
+
 # ── Blueprints ────────────────────────────────────────────────────────────────
 from routes.avatar    import avatar_bp
 from routes.interview import interview_bp
@@ -77,6 +80,10 @@ def create_app() -> Flask:
     app.register_blueprint(avatar_bp)      # /, /api/config, /api/getSpeechToken …
     app.register_blueprint(interview_bp)   # /api/startInterview, /api/userResponse …
     app.register_blueprint(debug_bp)       # /api/debug/*, /api/healthcheck
+
+    # ── Initialize SocketIO & VAD namespace ──────────────────────────────────
+    socketio.init_app(app, cors_allowed_origins="*")
+    init_vad_namespace(socketio)
 
     @app.after_request
     def _add_cors_headers(response):
@@ -119,6 +126,7 @@ def _print_startup_diagnostics() -> None:
     print(f"  COSMOS_JD_CTR       : {COSMOS_JD_CONTAINER}")
     print(f"  COSMOS_USERS_CTR    : {COSMOS_USERS_CONTAINER}")
     print(f"\n  Healthcheck         : http://localhost:5000/api/healthcheck")
+    print(f"  Silero VAD WS       : ws://localhost:5000/vad")
     print(f"  List resume IDs     : http://localhost:5000/api/debug/resumes")
     print(f"  List JD IDs         : http://localhost:5000/api/debug/jds")
     print(f"  Interview UI        : http://localhost:5000/")
@@ -153,4 +161,4 @@ app = create_app()
 
 if __name__ == "__main__":
     _print_startup_diagnostics()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    socketio.run(app, host="0.0.0.0", port=5000, debug=True)

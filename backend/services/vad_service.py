@@ -1,19 +1,22 @@
 """
-Server-side Silero VAD over WebSocket.
+vad_service.py  —  Server-side Silero VAD over WebSocket
+=========================================================
 
-Install:
+Real-time Voice Activity Detection and Prosody Analysis service for the AI Interviewer.
+
+Install / Dependencies:
     pip install flask-socketio silero-vad onnxruntime numpy eventlet
 
-Register alongside your existing Flask app:
-    from vad_server import socketio, init_vad_namespace
+Register alongside your Flask app (in app.py):
+    from services.vad_service import socketio, init_vad_namespace
     socketio.init_app(app, cors_allowed_origins="*")
     init_vad_namespace(socketio)
 
-Run with eventlet/gevent worker (required for WS):
+Run with eventlet/gevent worker:
     socketio.run(app, host="0.0.0.0", port=5000)
 
 Silero expects mono PCM16, 16kHz, in fixed 512-sample (32ms) windows.
-The browser sends exactly that — see the updated vad-processor.js worklet.
+The browser sends frames from vad-processor.js worklet.
 """
 
 import numpy as np
@@ -25,41 +28,27 @@ socketio = SocketIO()
 
 _SAMPLE_RATE = 16000
 _WINDOW_SAMPLES = 512          # Silero's required window size at 16kHz
-_SPEECH_PROB_THRESHOLD = 0.5    # tune against your candidates' mic/room noise
+_SPEECH_PROB_THRESHOLD = 0.5    # tune against candidates' mic/room noise
 
-_model = load_silero_vad(onnx=True)  # ONNX backend — much lighter than torch at inference time
+_model = load_silero_vad(onnx=True)  # ONNX backend — lightweight inference
 
-# Per-session hidden state buffers (Silero is stateless per-call via onnx wrapper,
-# but we keep a small ring buffer per session in case partial frames arrive)
+# Per-session hidden state buffers
 _session_buffers: dict[str, bytearray] = {}
 
 # ════════════════════════════════════════════════════════════════════
-# Approach 4 — Prosody & Intonation Analysis
+# Prosody & Intonation Analysis
 # ════════════════════════════════════════════════════════════════════
-# Runs on the SAME 512-sample / 32ms window Silero already scores — no
-# extra audio capture, no client-side change, no new socket channel.
-# For every window we additionally estimate pitch (F0) and RMS energy,
-# then look at the trend over the last ~1.5s of windows per session:
-#   • pitch climbing near the end of a phrase  -> candidate is likely
-#     still mid-thought (e.g. reciting a list), even through a brief
-#     VAD-silent gap.
-#   • pitch/energy dropping and staying low     -> a genuine finished-
-#     speaking pause.
-#
-# NOTE on tooling choice: Azure Speaker Recognition is an
-# enrollment/verification API, not a low-latency per-frame pitch
-# tracker, and pyAudioAnalysis' stFeatureExtraction is built for
-# offline/batch feature extraction over whole files — neither exposes
-# a streaming, per-32ms-window call suitable for live turn-taking.
-# So pitch/energy are computed in-process with numpy (autocorrelation
-# pitch estimation), reusing the audio already in memory here and
-# avoiding any extra dependency or network hop.
+# Runs on the SAME 512-sample / 32ms window Silero scores.
+# For every window we estimate pitch (F0) and RMS energy,
+# then evaluate trends over ~1.5s windows per session:
+#   • pitch climbing near the end of a phrase  -> candidate mid-thought
+#   • pitch/energy dropping and staying low     -> genuine pause
 _PITCH_HISTORY_LEN      = 47     # ~1.5s of 32ms windows
 _ENERGY_HISTORY_LEN     = 47
 _MIN_F0, _MAX_F0        = 75, 400   # human voice fundamental-frequency range (Hz)
 _PITCH_RISE_HZ          = 8      # min upward slope (Hz) across the window to call it "rising"
 _ENERGY_FADE_RATIO      = 0.55   # last-third avg / first-third avg below this => "fading"
-_VOICED_PERIODICITY_MIN = 0.30   # autocorrelation peak strength below this => unvoiced/noise, ignore
+_VOICED_PERIODICITY_MIN = 0.30   # autocorrelation peak strength threshold
 
 _session_pitch: dict[str, deque] = {}
 _session_energy: dict[str, deque] = {}
@@ -122,21 +111,18 @@ class VadNamespace(Namespace):
 
     def on_disconnect(self):
         _session_buffers.pop(self._sid(), None)
-        _session_pitch.pop(self._sid(), None)      # Approach 4: clean up prosody buffers
+        _session_pitch.pop(self._sid(), None)
         _session_energy.pop(self._sid(), None)
         print(f"[VAD] client disconnected: {self._sid()}")
 
     def on_audio_chunk(self, data):
         """
-        data: raw bytes, PCM16 mono @ 16kHz. May not align exactly to
-        512-sample windows (worklet sends ~512-sample frames, but we
-        buffer/flush defensively in case of jitter).
+        data: raw bytes, PCM16 mono @ 16kHz.
         """
         sid = self._sid()
         buf = _session_buffers.setdefault(sid, bytearray())
         buf.extend(data)
 
-        # Approach 4: per-session rolling pitch/energy history
         pitch_hist = _session_pitch.setdefault(sid, deque(maxlen=_PITCH_HISTORY_LEN))
         energy_hist = _session_energy.setdefault(sid, deque(maxlen=_ENERGY_HISTORY_LEN))
 
@@ -150,10 +136,6 @@ class VadNamespace(Namespace):
                 else float(_model(pcm, _SAMPLE_RATE))
             is_speech = prob >= _SPEECH_PROB_THRESHOLD
 
-            # ── Approach 4: Prosody & Intonation Analysis ──────────────────
-            # Same window, no extra audio capture. Pitch is only trusted
-            # when the window has any real signal (Silero speech OR audible
-            # RMS) — keeps silent/noise windows from polluting the trend.
             rms = float(np.sqrt(np.mean(pcm ** 2)))
             pitch_hz = _estimate_pitch(pcm) if (is_speech or rms > 0.01) else 0.0
             pitch_hist.append(pitch_hz)
@@ -162,11 +144,6 @@ class VadNamespace(Namespace):
             p_trend = _pitch_trend(pitch_hist)
             e_trend = _energy_trend(energy_hist)
 
-            # "Still talking" cue: a climbing pitch contour (e.g. mid-list,
-            # mid-thought) is a much stronger "not finished" signal than a
-            # brief VAD-silent gap. A fading energy trend confirms the
-            # opposite (they ARE wrapping up), so it overrides and never
-            # sets a hold even if pitch happens to be rising.
             prosody_hold = (p_trend == 'rising') and (e_trend != 'fading')
 
             emit("vad_result", {

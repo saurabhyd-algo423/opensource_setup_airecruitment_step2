@@ -2630,7 +2630,7 @@ function _connectVadSocket() {
          wait for Azure to also finalize a new STT phrase. */
       _cancelTurnGrace('renewed speech (Silero VAD)');
     }
-    /* ── Approach 4: prosody cue from backend/vad_server.py ──
+    /* ── Approach 4: prosody cue from backend/services/vad_service.py ──
        A rising pitch contour (not fading in energy) means "still talking"
        even through a brief VAD-silent gap — refresh the hold, don't touch
        _lastEnergyMs/_hadEnergyThisTurn so submission logic is unaffected. */
