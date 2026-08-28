@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Interview Lockdown Demo</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --panel: #161b22;
+    --border: #2a313c;
+    --text: #e6e9ef;
+    --muted: #8b96a5;
+    --accent: #4f8cff;
+    --danger: #ff5c5c;
+    --danger-bg: #2a1414;
+    --ok: #3ecf8e;
+    --mono: "SF Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 20px; font-weight: 650; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 28px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+
+  .status-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .status-row:last-child { border-bottom: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+  .dot.ok { background: var(--ok); }
+  .dot.off { background: var(--muted); }
+
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 11px 18px;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+
+  .log {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 12px;
+    height: 160px;
+    overflow-y: auto;
+    color: var(--muted);
+  }
+  .log .entry { padding: 3px 0; }
+  .log .entry.violation { color: var(--danger); }
+  .log .entry.info { color: var(--ok); }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+  }
+  .badge.blocked { color: var(--ok); border-color: var(--ok); }
+  .badge.unblockable { color: var(--danger); border-color: var(--danger); }
+
+  .shortcut-list { display: grid; gap: 8px; font-size: 14px; }
+  .shortcut-list .row { display: flex; align-items: center; justify-content: space-between; }
+  .shortcut-list kbd {
+    font-family: var(--mono);
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+
+  /* Overlay shown when fullscreen is exited during "interview" */
+  #lockOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 6, 9, 0.97);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+    padding: 20px;
+  }
+  #lockOverlay h2 { font-size: 22px; margin-bottom: 8px; }
+  #lockOverlay p { color: var(--muted); max-width: 380px; margin: 0 0 20px; font-size: 14px; }
+  #violationNote { color: var(--danger); font-size: 13px; margin-top: 14px; font-family: var(--mono); }
+
+  .interview-area {
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .footnote { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin-top: 24px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <h1>Interview Lockdown — Test Page</h1>
+  <p class="sub">Live demo: fullscreen enforcement, tab/visibility detection, and shortcut blocking. Try it and watch the log.</p>
+
+  <div class="card">
+    <h2>Interview Session</h2>
+    <div class="interview-area" id="interviewArea">
+      Click "Start Interview" to enter fullscreen.<br>
+      Then try: pressing <b>Esc</b>, switching tabs (Ctrl/Cmd+Tab), or minimizing the window.
+    </div>
+    <div style="margin-top: 14px; display:flex; gap:10px;">
+      <button id="startBtn">Start Interview</button>
+      <button id="endBtn" class="secondary" disabled>End Interview</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Live Status</h2>
+    <div class="status-row"><span><span class="dot off" id="dotFs"></span>Fullscreen</span><span id="statFs">Inactive</span></div>
+    <div class="status-row"><span><span class="dot off" id="dotVis"></span>Tab visibility</span><span id="statVis">—</span></div>
+    <div class="status-row"><span><span class="dot off" id="dotGrace"></span>Grace period</span><span id="statGrace">Idle</span></div>
+    <div class="status-row"><span><span class="dot off" id="dotSession"></span>Session state</span><span id="statSession">Not started</span></div>
+    <div class="status-row"><span>Violations recorded</span><span id="statViolations" style="font-family:var(--mono); font-weight:700;">0 / 3</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Escalation policy</h2>
+    <div class="status-row"><span>Grace period before counting a tab switch</span><span class="badge" style="border-color:var(--border); color:var(--muted);">2s</span></div>
+    <div class="status-row"><span>Violation 1</span><span style="color:var(--muted);">Warning shown</span></div>
+    <div class="status-row"><span>Violation 2</span><span style="color:var(--muted);">Warning shown</span></div>
+    <div class="status-row"><span>Violation 3</span><span style="color:var(--danger);">Interview auto-ended</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Event Log</h2>
+    <div class="log" id="logBox"><div class="entry">Waiting for session to start…</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Shortcut Blocking Reference</h2>
+    <div class="shortcut-list">
+      <div class="row"><span>Ctrl/Cmd + C / V / X (copy/paste/cut)</span><span class="badge blocked">blocked</span></div>
+      <div class="row"><span>F12, Ctrl+Shift+I/J/C (DevTools)</span><span class="badge blocked">blocked</span></div>
+      <div class="row"><span>Ctrl/Cmd + U (view source)</span><span class="badge blocked">blocked</span></div>
+      <div class="row"><span>Ctrl/Cmd + P (print)</span><span class="badge blocked">blocked</span></div>
+      <div class="row"><span>Right-click context menu</span><span class="badge blocked">blocked</span></div>
+      <div class="row"><span>Esc (exit fullscreen)</span><span class="badge unblockable">not blockable</span></div>
+      <div class="row"><span>Alt+Tab / Cmd+Tab (app switch)</span><span class="badge unblockable">not blockable</span></div>
+      <div class="row"><span>Ctrl+Tab (switch browser tab)</span><span class="badge unblockable">not blockable</span></div>
+    </div>
+  </div>
+
+  <p class="footnote">
+    Note: this page detects and logs fullscreen exits and tab switches — it does not and cannot prevent them (see the reference table above). Try opening dev tools or right-clicking to see the blockable shortcuts in action, then try Esc or switching tabs to see the unblockable ones get detected instead.
+  </p>
+</div>
+
+<!-- Blocking overlay -->
+<div id="lockOverlay">
+  <h2>⚠ Fullscreen required</h2>
+  <p>You exited fullscreen or switched away from this tab. In a real interview this would pause the session and notify the interviewer.</p>
+  <button id="resumeBtn">Resume Interview</button>
+  <div id="violationNote"></div>
+</div>
+
+<script>
+(function () {
+  const startBtn = document.getElementById('startBtn');
+  const endBtn = document.getElementById('endBtn');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const overlay = document.getElementById('lockOverlay');
+  const logBox = document.getElementById('logBox');
+  const violationNote = document.getElementById('violationNote');
+
+  const dotFs = document.getElementById('dotFs');
+  const dotVis = document.getElementById('dotVis');
+  const dotGrace = document.getElementById('dotGrace');
+  const dotSession = document.getElementById('dotSession');
+  const statFs = document.getElementById('statFs');
+  const statVis = document.getElementById('statVis');
+  const statGrace = document.getElementById('statGrace');
+  const statSession = document.getElementById('statSession');
+  const statViolations = document.getElementById('statViolations');
+
+  let sessionActive = false;
+  let violationCount = 0;
+  const MAX_VIOLATIONS = 3;
+  const GRACE_PERIOD_MS = 2000;
+  let graceTimer = null;
+
+  function log(msg, type) {
+    const entry = document.createElement('div');
+    entry.className = 'entry' + (type ? ' ' + type : '');
+    const t = new Date().toLocaleTimeString();
+    entry.textContent = `[${t}] ${msg}`;
+    logBox.appendChild(entry);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function setSessionUI(active) {
+    sessionActive = active;
+    startBtn.disabled = active;
+    endBtn.disabled = !active;
+    dotSession.className = 'dot ' + (active ? 'ok' : 'off');
+    statSession.textContent = active ? 'In progress' : 'Not started';
+  }
+
+  function enterFullscreen() {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    return req.call(el);
+  }
+
+  function exitFullscreen() {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    if (document.fullscreenElement && exit) return exit.call(document);
+    return Promise.resolve();
+  }
+
+  function recordViolation(reason) {
+    violationCount++;
+    statViolations.textContent = `${violationCount} / ${MAX_VIOLATIONS}`;
+    log(reason, 'violation');
+
+    if (violationCount >= MAX_VIOLATIONS) {
+      endInterviewForViolations();
+      return;
+    }
+
+    violationNote.textContent = `Violation ${violationCount} of ${MAX_VIOLATIONS}. One more and the interview ends automatically.`;
+    overlay.style.display = 'flex';
+  }
+
+  function endInterviewForViolations() {
+    setSessionUI(false);
+    exitFullscreen();
+    log(`Interview auto-ended after ${MAX_VIOLATIONS} violations.`, 'violation');
+    document.getElementById('interviewArea').innerHTML =
+      'Interview ended automatically after repeated tab switches / fullscreen exits.';
+    overlay.style.display = 'none';
+  }
+
+  function startGracePeriod(reason) {
+    dotGrace.className = 'dot ok';
+    statGrace.textContent = 'Counting down (2s)…';
+    graceTimer = setTimeout(() => {
+      dotGrace.className = 'dot off';
+      statGrace.textContent = 'Idle';
+      recordViolation(reason);
+    }, GRACE_PERIOD_MS);
+  }
+
+  function cancelGracePeriod() {
+    if (graceTimer) {
+      clearTimeout(graceTimer);
+      graceTimer = null;
+      dotGrace.className = 'dot off';
+      statGrace.textContent = 'Idle (returned in time)';
+      log('Returned before grace period expired — no violation counted.', 'info');
+    }
+  }
+
+  startBtn.addEventListener('click', () => {
+    enterFullscreen().then(() => {
+      setSessionUI(true);
+      log('Interview started, entered fullscreen.', 'info');
+    }).catch(() => {
+      log('Fullscreen request was blocked or denied by the browser.', 'violation');
+    });
+  });
+
+  endBtn.addEventListener('click', () => {
+    setSessionUI(false);
+    exitFullscreen();
+    overlay.style.display = 'none';
+    log('Interview ended by user.', 'info');
+  });
+
+  resumeBtn.addEventListener('click', () => {
+    enterFullscreen().then(() => {
+      overlay.style.display = 'none';
+      log('Resumed fullscreen after violation.', 'info');
+    }).catch(() => {
+      log('Resume attempt failed — must be triggered by a fresh click.', 'violation');
+    });
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    const isFs = !!document.fullscreenElement;
+    dotFs.className = 'dot ' + (isFs ? 'ok' : 'off');
+    statFs.textContent = isFs ? 'Active' : 'Inactive';
+    if (!isFs && sessionActive) {
+      recordViolation('Fullscreen exited (Esc or manual exit) — cannot be blocked, only detected.');
+    } else if (isFs) {
+      violationNote.textContent = '';
+    }
+  });
+
+  // Shared "away" state — driven by BOTH visibilitychange and blur/focus,
+  // since Alt+Tab (app switch) often fires only blur while the tab stays
+  // visible, whereas Ctrl+Tab / minimizing fires visibilitychange too.
+  // We track them together and only start/cancel the grace period on actual
+  // state transitions, so simultaneous events don't double-count.
+  let isAway = false;
+
+  function markAway(reason) {
+    if (isAway || !sessionActive) return;
+    isAway = true;
+    log(reason + ' — starting 2s grace period before counting a violation.');
+    startGracePeriod('Tab/window switched away (past grace period).');
+  }
+
+  function markBack() {
+    if (!isAway) return;
+    isAway = false;
+    if (sessionActive) cancelGracePeriod();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    const hidden = document.hidden;
+    dotVis.className = 'dot ' + (hidden ? 'off' : 'ok');
+    statVis.textContent = hidden ? 'Hidden (tab switched / minimized)' : 'Visible';
+
+    if (hidden) {
+      markAway('Tab hidden');
+    } else {
+      markBack();
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    if (sessionActive) {
+      log('Window lost focus.');
+      markAway('Window lost focus (e.g. Alt+Tab)');
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    if (sessionActive) {
+      log('Window regained focus.', 'info');
+    }
+    markBack();
+  });
+
+  // Blockable shortcuts
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+
+    if (e.ctrlKey && ['c', 'v', 'x', 'a'].includes(k)) {
+      e.preventDefault();
+      log(`Blocked: Ctrl+${k.toUpperCase()} (copy/paste/select)`);
+      return;
+    }
+    if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(k))) {
+      e.preventDefault();
+      log('Blocked: DevTools shortcut');
+      return;
+    }
+    if (e.ctrlKey && k === 'u') {
+      e.preventDefault();
+      log('Blocked: Ctrl+U (view source)');
+      return;
+    }
+    if (e.ctrlKey && k === 'p') {
+      e.preventDefault();
+      log('Blocked: Ctrl+P (print)');
+      return;
+    }
+    // Esc is intentionally NOT prevented — browsers ignore preventDefault for
+    // fullscreen-exit-on-Esc anyway. We just let fullscreenchange handle it.
+    if (e.key === 'Escape' && sessionActive) {
+      log('Esc pressed — browser will exit fullscreen regardless of preventDefault().');
+    }
+  });
+
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    log('Blocked: right-click context menu');
+  });
+})();
+</script>
+
+</body>
+</html>

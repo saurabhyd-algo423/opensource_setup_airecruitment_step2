@@ -8,10 +8,21 @@ import threading
 from flask import request, jsonify
 import traceback as _tb
 
-from config import interview_sessions, sessions_lock
+from config import (
+    interview_sessions,
+    sessions_lock,
+    RECONNECT_GRACE_WINDOW_MINUTES,
+    FREE_RECONNECT_CAP,
+)
 from cosmos_db import fetch_resume_with_linked_jd
 from services.blob_storage import blob_storage_configured
-from services.interview_session import create_session, get_ai_response, auto_save_session
+from services.interview_session import (
+    create_session,
+    get_ai_response,
+    auto_save_session,
+    process_reconnect_attempt,
+)
+from .session import _process_background_evaluation
 
 from . import interview_bp
 
@@ -25,14 +36,16 @@ def _get_candidate_data(resume_id: str) -> dict:
 @interview_bp.route("/api/startInterview", methods=["POST"])
 def api_start_interview():
     """
-    POST body: { "resume_id": "<Name_UUID>" }
+    POST body: { "resume_id": "<Name_UUID>", "connection_id": "<UUID>" }
 
-    Fetches resume + JD from Cosmos DB, creates a session, generates the
-    greeting, initialises the transcription blob, and returns:
-      { session_id, greeting, candidate_name, job_title, avatar }
+    Fetches resume + JD from Cosmos DB, creates a session (or resumes an active one),
+    generates/restores the greeting, initialises the transcription blob, and returns:
+      { session_id, greeting, candidate_name, job_title, avatar, is_resumed, ... }
     """
-    data      = request.get_json(silent=True) or {}
-    resume_id = (data.get("resume_id") or "").strip()
+    data          = request.get_json(silent=True) or {}
+    resume_id     = (data.get("resume_id") or "").strip()
+    connection_id = (data.get("connection_id") or "").strip() or None
+
     if not resume_id:
         return jsonify({"error": "resume_id is required"}), 400
 
@@ -76,9 +89,29 @@ def api_start_interview():
         _tb.print_exc()
         return jsonify({"error": str(e)}), 500
 
+    avatar_data = cd.get("avatar", {})
+    if avatar_data.get("avatar_character", "").lower() == "lisa":
+        avatar_data["avatar_style"] = "casual-sitting"
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SESSION RESUME-IN-PLACE CHECK
+    # ══════════════════════════════════════════════════════════════════════════
+    res_type, res_payload, status_code = process_reconnect_attempt(
+        resume_id,
+        incoming_connection_id=connection_id,
+        on_eval_trigger=_process_background_evaluation,
+    )
+
+    if res_type != "NEW":
+        if res_payload and "avatar" not in res_payload and status_code == 200:
+            res_payload["avatar"] = avatar_data
+        return jsonify(res_payload), status_code
+
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # NEW SESSION CREATION
+    # ══════════════════════════════════════════════════════════════════════════
     sid   = str(uuid.uuid4())
-    # Build skills lists from Cosmos metadata — same pattern as recruiter_comment_id,
-    # data is already fetched from Cosmos inside cd, no extra DB call needed.
     _jd_meta        = cd.get("jd_data", {})
     _jd_skills_meta = (
         _jd_meta.get("required_skills", []) +
@@ -94,9 +127,10 @@ def api_start_interview():
     )
     state["resume_id"] = resume_id
     state["jd_id"]     = cd.get("jd_id", cd["jd_data"]["id"])
-
+    state["active_connection_id"] = connection_id
     # Fixed blob name for background checkpoint saves
     _safe_rid = re.sub(r"[^A-Za-z0-9_\-.]", "_", resume_id)
+
     _tx_ts    = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     state["transcription_blob_name"] = f"{_safe_rid}/transcription_{_tx_ts}.json"
 
@@ -112,22 +146,18 @@ def api_start_interview():
     if blob_storage_configured():
         def _init_blob():
             try:
-                # Never delete existing blobs — previous recordings and
-                # transcriptions are preserved across sessions.
                 auto_save_session(sid, state, save_reason="background")
                 print(f"[Interview] Initial transcription created for sid={sid[:8]}")
             except Exception as e:
                 print(f"[Interview] Initial blob setup failed: {e}")
         threading.Thread(target=_init_blob, daemon=True).start()
 
-    avatar_data = cd.get("avatar", {})
-    if avatar_data.get("avatar_character", "").lower() == "lisa":
-        avatar_data["avatar_style"] = "casual-sitting"
-
     return jsonify({
         "session_id":     sid,
+        "is_resumed":     False,
         "greeting":       greeting,
         "candidate_name": cd["candidate_name"],
         "job_title":      cd["job_title"],
         "avatar":         avatar_data,
     })
+

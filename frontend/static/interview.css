@@ -749,6 +749,15 @@ body {
   transform: none;
 }
 
+.btn-primary.closed {
+  background: #64748b !important;
+  color: #f1f5f9 !important;
+  cursor: not-allowed !important;
+  opacity: 0.75 !important;
+  transform: none !important;
+}
+
+
 .field-group {
   margin-bottom: 14px;
 }
@@ -898,3 +907,77 @@ body {
 #rec-canvas {
   display: none;
 }
+
+/* ════════════════════════════════════════════════════════════════
+   RECONNECT TOAST BANNER
+   ════════════════════════════════════════════════════════════════ */
+.reconnect-toast {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #3b82f6;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+  border-radius: 10px;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 90vw;
+  width: 580px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.reconnect-toast.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -20px);
+}
+
+.reconnect-toast.flagged {
+  background: #450a0a;
+  border-color: #ef4444;
+  color: #fef2f2;
+}
+
+.reconnect-toast.hard-stop {
+  background: #7f1d1d;
+  border-color: #f87171;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.reconnect-toast.conflict {
+  background: #431407;
+  border-color: #f97316;
+  color: #fff7ed;
+  font-weight: 500;
+}
+
+.toast-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.toast-close-btn {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+  opacity: 0.7;
+  padding: 0 4px;
+  line-height: 1;
+}
+
+.toast-close-btn:hover {
+  opacity: 1;
+}
+

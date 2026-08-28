@@ -86,6 +86,15 @@
     <span id="overlay-msg">Connecting…</span>
   </div>
 
+  <!-- Reconnect / Resume Warning Toast Banner -->
+  <div id="reconnect-toast" class="reconnect-toast hidden">
+    <div class="toast-content">
+      <span id="reconnect-toast-icon">ℹ️</span>
+      <span id="reconnect-toast-msg"></span>
+    </div>
+    <button class="toast-close-btn" onclick="dismissReconnectToast()">&times;</button>
+  </div>
+
   <!-- Subtitles -->
   <div id="subtitle-container"></div>
 

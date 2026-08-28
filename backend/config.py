@@ -59,6 +59,15 @@ INTERRUPT_MIN_PARTIAL_MS    = 500
 TURN_SUBMIT_DELAY_MS        = 150
 
 # ══════════════════════════════════════════════════════════════════════════════
+# SESSION RESUME-IN-PLACE CONSTANTS
+# ══════════════════════════════════════════════════════════════════════════════
+RECONNECT_GRACE_WINDOW_MINUTES = int(os.getenv("RECONNECT_GRACE_WINDOW_MINUTES", "3"))
+FREE_RECONNECT_CAP             = int(os.getenv("FREE_RECONNECT_CAP", "2"))
+CONNECTION_PING_TIMEOUT_SECONDS = int(os.getenv("CONNECTION_PING_TIMEOUT_SECONDS", "15"))
+
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # COSMOS DB  (raw env vars — the full connector logic lives in cosmos_db_connector.py)
 # Exposed here so routes_debug.py and routes_interview.py can read them without
 # importing the full connector.

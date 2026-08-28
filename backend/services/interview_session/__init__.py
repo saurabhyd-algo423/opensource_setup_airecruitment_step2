@@ -19,6 +19,7 @@ from .text_helpers import (
 )
 from .transcription import auto_save_session, save_turn_async, build_transcription_payload
 from .nudges import generate_nudge, stream_nudge
+from .reconnect_manager import process_reconnect_attempt, find_active_session_for_candidate
 
 __all__ = [
     "PHASES",
@@ -44,4 +45,7 @@ __all__ = [
     "_phase_ctx",
     "_should_advance",
     "_cover",
+    "process_reconnect_attempt",
+    "find_active_session_for_candidate",
 ]
+

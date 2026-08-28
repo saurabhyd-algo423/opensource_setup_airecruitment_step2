@@ -2531,6 +2531,48 @@ function setStatus(txt, cls = '') {
 function showOverlay(msg) { $('overlay-msg').textContent = msg; $('overlay').style.display = 'flex'; }
 function hideOverlay() { $('overlay').style.display = 'none'; }
 
+/* ── Reconnect / Resumption Alert Banner ── */
+let _reconnectToastTimer = null;
+function showReconnectToast(msg, type = 'info') {
+  const toast = $('reconnect-toast');
+  const msgEl = $('reconnect-toast-msg');
+  const iconEl = $('reconnect-toast-icon');
+  if (!toast || !msgEl) return;
+
+  if (_reconnectToastTimer) {
+    clearTimeout(_reconnectToastTimer);
+    _reconnectToastTimer = null;
+  }
+
+  msgEl.textContent = msg;
+  toast.className = 'reconnect-toast'; // clear modifiers
+  if (type === 'flagged') {
+    toast.classList.add('flagged');
+    if (iconEl) iconEl.textContent = '⚠️';
+  } else if (type === 'hard-stop') {
+    toast.classList.add('hard-stop');
+    if (iconEl) iconEl.textContent = '🛑';
+  } else if (type === 'conflict') {
+    toast.classList.add('conflict');
+    if (iconEl) iconEl.textContent = '🔒';
+  } else {
+    if (iconEl) iconEl.textContent = 'ℹ️';
+  }
+
+  toast.classList.remove('hidden');
+
+  // Auto-dismiss after 12s unless hard-stop
+  if (type !== 'hard-stop') {
+    _reconnectToastTimer = setTimeout(dismissReconnectToast, 12000);
+  }
+}
+
+function dismissReconnectToast() {
+  const toast = $('reconnect-toast');
+  if (toast) toast.classList.add('hidden');
+}
+window.dismissReconnectToast = dismissReconnectToast;
+
 /* ── Candidate ID field validation (red border + icon + message below field) ── */
 function showIdError(msg) {
   $('resume-id-input').classList.add('input-error');
@@ -3823,7 +3865,16 @@ async function startInterview() {
        try to tap them. Without this, srcObject may have no audio tracks yet. */
     setTimeout(startRecording, 1500);
 
-    startEpoch = Date.now();
+    /* ── Session Resumption Handling ── */
+    if (data.is_resumed) {
+      console.log('[Resume] Session resumed successfully:', data);
+      if (data.reconnect_warning) {
+        const toastType = (data.reconnect_count >= 2) ? 'flagged' : 'info';
+        showReconnectToast(data.reconnect_warning, toastType);
+      }
+    }
+
+    startEpoch = Date.now() - ((data.elapsed_seconds || 0) * 1000);
     timerIv = setInterval(tickTimer, 1000);
     pollIv = setInterval(pollStatus, 5000);
 
