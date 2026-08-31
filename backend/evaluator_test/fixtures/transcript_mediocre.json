@@ -1,0 +1,275 @@
+{
+  "session_id": "test_session_mediocre_tier_002",
+  "resume_id": "TEST_CANDIDATE_aryan_mehta_abc123",
+  "jd_id": "TEST_JD_fullstack_engineer_xyz456",
+  "candidate_name": "Aryan Mehta",
+  "start_time": "2026-08-13 10:00:00",
+  "end_time": "2026-08-13 10:32:00",
+  "save_reason": "test_mediocre_tier",
+  "transcription": [
+    {
+      "speaker": "AI",
+      "text": "Hello Aryan, welcome! I'm an AI avatar interviewer. I may take a few seconds to process before responding. Could you start by telling me a little about yourself?",
+      "timestamp": "10:00:10",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Sure. I'm Aryan, a software engineer. I've been working for about four years, mostly in Python and React. I've been at FinEdge for the past couple of years doing backend stuff, and before that I was at a smaller company doing frontend work.",
+      "timestamp": "10:00:25",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thanks Aryan. This interview is for the Full Stack Software Engineer position. Are you ready to proceed?",
+      "timestamp": "10:01:10",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Yes, I'm ready.",
+      "timestamp": "10:01:18",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Great. Walk me through your career journey and core technical focus over the past four years.",
+      "timestamp": "10:01:35",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "So I started at Webcraft where I mainly did React work. I built components, worked with some APIs, and we had some CI/CD pipelines. Then I moved to FinEdge where the work shifted more toward Python backend. I worked on microservices and we also did a migration from a monolith at some point. I've been involved in database work too, mainly PostgreSQL. Overall I'd say I'm comfortable with the full stack, more confident on the backend side lately.",
+      "timestamp": "10:01:50",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "You mentioned the monolith migration. What was your specific role in that?",
+      "timestamp": "10:02:50",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I was part of the team that worked on it. We broke things down into separate services. There was a lot of work around figuring out which parts should be separate services and how they'd communicate. I worked on a couple of the services myself — the ones related to our transactions and reporting modules. It was a lengthy process but we got it done.",
+      "timestamp": "10:03:10",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How did you handle the data migration between the old and new schemas?",
+      "timestamp": "10:04:00",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We ran scripts to move the data across. There was some validation involved to make sure counts matched. I think we also had a period where both systems were running. I wasn't the lead on that specific part so I'm a bit fuzzy on the exact mechanics, but the migration completed successfully.",
+      "timestamp": "10:04:20",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about the Real-Time Analytics Dashboard project on your resume.",
+      "timestamp": "10:06:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That was a dashboard for financial data. We used WebSockets to push real-time updates to the frontend. On the backend we had Python workers that were listening to Redis and processing events. The React frontend used Recharts for the graphs. The main challenge was making sure it was fast enough — we were processing a lot of events per second. It worked well in the end, we got it to update in under a second.",
+      "timestamp": "10:06:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "How did you handle the high event throughput on the backend — 10,000 events per second is significant?",
+      "timestamp": "10:07:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We used multiple worker processes to distribute the load. Redis pub/sub helped manage the distribution. I think we also did some batching so we weren't pushing every single event to the frontend immediately — we aggregated over short windows. It did require some tuning to get right.",
+      "timestamp": "10:07:45",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about the Multi-Tenant SaaS Platform.",
+      "timestamp": "10:09:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That was a platform where multiple businesses used the same application but with their data kept separate. We used PostgreSQL with separate schemas for each tenant. Authentication was JWT-based. The frontend was React and the backend was FastAPI. We had an admin section for managing tenants. It scaled to about 80 tenants I think.",
+      "timestamp": "10:09:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "What were the challenges with the schema-per-tenant approach?",
+      "timestamp": "10:10:10",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Running migrations across all schemas was a bit complex — you had to make sure the migration ran for every tenant. Connection pooling also had some quirks I recall. But overall it worked well for our scale.",
+      "timestamp": "10:10:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about the Serverless Image Processing Pipeline.",
+      "timestamp": "10:11:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We built an image processing service on AWS Lambda. Images were uploaded to S3 and that triggered the Lambda function. We used SQS as a queue in between. The Lambda would resize and compress the images using Python libraries. It handled a high volume of images daily. Cold starts were an issue at first but we addressed that.",
+      "timestamp": "10:11:50",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "How specifically did you address the Lambda cold start problem?",
+      "timestamp": "10:12:40",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I believe we used provisioned concurrency for the busier periods. That keeps the Lambda instances warm so they don't have to initialise from scratch. There might have been some other optimisations too but provisioned concurrency was the main one.",
+      "timestamp": "10:13:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Let's cover your technical skills. How do you approach query optimisation in PostgreSQL?",
+      "timestamp": "10:14:30",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I usually start by looking at the slow query log. Then I use EXPLAIN to understand the execution plan. If there's a sequential scan that could be improved I'd add an index. Making sure indexes are in place for columns that are frequently queried is usually the first step. I've also rewritten some queries from subqueries to joins which can be more efficient.",
+      "timestamp": "10:14:50",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Have you worked with EXPLAIN ANALYZE and what's the difference from EXPLAIN?",
+      "timestamp": "10:15:40",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Yes, EXPLAIN ANALYZE actually runs the query and gives you real numbers — actual rows and actual time — whereas EXPLAIN is just the planner's estimate. So ANALYZE is more accurate but it does execute the query, which matters for write operations.",
+      "timestamp": "10:16:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How do you approach Docker image size optimisation?",
+      "timestamp": "10:17:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Using a lightweight base image like Alpine helps. Also ordering the Dockerfile layers properly — putting things that change less frequently earlier — helps with caching. And making sure you're not copying unnecessary files into the image using a .dockerignore.",
+      "timestamp": "10:17:25",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Let's talk about JD alignment. The role requires owning backend architecture. Describe a decision you drove from design to production.",
+      "timestamp": "10:19:00",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "The Redis caching implementation I mentioned is a good example. I identified queries that were hitting the database very frequently. I proposed caching the results in Redis with a TTL. I worked through the implementation and it ended up reducing database load significantly. The latency improvement was noticeable for end users.",
+      "timestamp": "10:19:20",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "How did you handle cache invalidation — that's often the tricky part.",
+      "timestamp": "10:20:10",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We set TTLs based on how often data changed. For less volatile data we used longer TTLs. On write operations we also invalidated the relevant cache keys. There were some edge cases to handle but generally it worked.",
+      "timestamp": "10:20:30",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "The role also involves REST API design. How do you handle versioning?",
+      "timestamp": "10:21:30",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We use URL versioning, so /api/v1/ and /api/v2/. When we need to make breaking changes we create a new version and keep the old one running for a period until clients migrate. We try to avoid breaking changes where possible by making new fields optional.",
+      "timestamp": "10:21:50",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Behavioral question — tell me about a time you disagreed with a technical decision made by your team.",
+      "timestamp": "10:23:00",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "There was a time we were debating whether to use a third-party library or build something in-house. I felt the third-party option was better because it was well-maintained and would save us development time. I voiced my opinion in the design review. The team ultimately went with the third-party option, which I think was the right call. It's important to share your perspective but also to accept the team's decision.",
+      "timestamp": "10:23:20",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about a time you had to learn something new quickly.",
+      "timestamp": "10:24:30",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "When we started using AWS ECS I hadn't used it before. I spent time going through the documentation and some tutorials. I also looked at how similar setups were configured in other projects. Within a week or two I was comfortable enough to contribute to the deployment configurations. It's mostly about being willing to dig into the documentation.",
+      "timestamp": "10:24:50",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Do you have any questions about the role?",
+      "timestamp": "10:26:00",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "What's the team size and how are projects typically structured?",
+      "timestamp": "10:26:15",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "The engineering team is about 12 people. Projects are structured in two-week sprints with feature teams owning end-to-end delivery.",
+      "timestamp": "10:26:45",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That sounds good, thank you.",
+      "timestamp": "10:27:00",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thank you Aryan. You'll hear from our team within 3 to 5 business days about next steps.",
+      "timestamp": "10:27:30",
+      "phase": "CLOSING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Thank you, looking forward to it.",
+      "timestamp": "10:27:45",
+      "phase": "CLOSING"
+    }
+  ]
+}

@@ -3741,6 +3741,9 @@ async function startInterview() {
     await setupAvatar();
     setupRecognizer();
 
+    // ── Camera integrity monitoring (only if candidate's camera is on) ──
+    if (camOn && camStream) { integrityMonitor.start(sessionId); }
+
     /* ── Transition: setup → interview ── */
     $('setup-screen').style.display = 'none';
     $('phase-bar').style.display = 'block';
@@ -3826,6 +3829,7 @@ async function finishInterview() {
   _stopSilenceWatch();
   _cancelTurnGrace('finishInterview');
   _stopTokenRefresh();   // clear 8-min token refresh — interview is over
+  integrityMonitor.stop();
 
   /* ── 2. Immediate UI cleanup — happens before any async work ─────────── */
   $('subtitle-container').innerHTML = '';

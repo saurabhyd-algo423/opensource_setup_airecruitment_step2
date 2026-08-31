@@ -1,0 +1,80 @@
+{
+  "id": "TEST_CANDIDATE_aryan_mehta_abc123",
+  "state": "scheduled",
+  "jd_id": "TEST_JD_fullstack_engineer_xyz456",
+  "interview_link": "https://example.com/interview/test",
+  "metadata": {
+    "extracted_data": {
+      "contact": {
+        "name": "Aryan Mehta",
+        "email": "aryan.mehta@email.com",
+        "phone": "+91-9876543210",
+        "location": "Bangalore, India"
+      },
+      "summary": "Full Stack Software Engineer with 4 years of experience building scalable web applications using Python, React, and cloud-native technologies. Specialised in designing RESTful APIs, optimising PostgreSQL queries, and deploying containerised services on AWS. Strong track record of shipping features in fast-paced agile environments.",
+      "skills": [
+        "Python",
+        "React",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker",
+        "AWS",
+        "Redis",
+        "TypeScript",
+        "Git",
+        "REST APIs"
+      ],
+      "experience": [
+        {
+          "title": "Software Engineer",
+          "company": "FinEdge Technologies",
+          "duration_display": "Jul 2022 – Present (2 years)",
+          "description": [
+            "Built and maintained 12 microservices using Python FastAPI, reducing API response time by 40%",
+            "Designed and optimised PostgreSQL schemas for high-throughput transaction data (5M+ records)",
+            "Led migration of legacy monolith to Docker-based microservices on AWS ECS",
+            "Implemented Redis caching layer reducing database load by 60%",
+            "Collaborated with product and design teams in 2-week agile sprints"
+          ],
+          "technologies": ["Python", "FastAPI", "PostgreSQL", "Docker", "AWS ECS", "Redis"]
+        },
+        {
+          "title": "Junior Software Developer",
+          "company": "Webcraft Solutions",
+          "duration_display": "Jun 2020 – Jun 2022 (2 years)",
+          "description": [
+            "Developed React frontend components consumed by 50K+ monthly active users",
+            "Integrated third-party payment gateway APIs (Razorpay, Stripe)",
+            "Built CI/CD pipelines using GitHub Actions for automated deployments",
+            "Wrote unit and integration tests achieving 85% code coverage"
+          ],
+          "technologies": ["React", "TypeScript", "Node.js", "GitHub Actions"]
+        }
+      ],
+      "projects": [
+        {
+          "name": "Real-Time Analytics Dashboard",
+          "description": "Built a real-time financial analytics dashboard with WebSocket streaming, processing 10K events/sec using Python workers and Redis pub/sub. Visualised data with React and Recharts.",
+          "technologies": ["Python", "Redis", "WebSocket", "React", "Recharts"]
+        },
+        {
+          "name": "Multi-Tenant SaaS Platform",
+          "description": "Designed and built a multi-tenant B2B SaaS platform with isolated PostgreSQL schemas per tenant, JWT-based auth, and an admin dashboard for tenant management.",
+          "technologies": ["FastAPI", "PostgreSQL", "React", "JWT", "Docker"]
+        },
+        {
+          "name": "Serverless Image Processing Pipeline",
+          "description": "Created an image resizing and compression pipeline using AWS Lambda, S3 triggers, and SQS queues. Handled 500K image processing jobs per day at sub-second latency.",
+          "technologies": ["AWS Lambda", "AWS S3", "AWS SQS", "Python"]
+        }
+      ],
+      "education": [
+        {
+          "degree": "B.Tech in Computer Science",
+          "institution": "BITS Pilani",
+          "graduation_year": "2020"
+        }
+      ]
+    }
+  }
+}

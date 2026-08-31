@@ -1,0 +1,251 @@
+{
+  "session_id": "test_session_uneven_tier_004",
+  "resume_id": "TEST_CANDIDATE_aryan_mehta_abc123",
+  "jd_id": "TEST_JD_fullstack_engineer_xyz456",
+  "candidate_name": "Aryan Mehta",
+  "start_time": "2026-08-13 12:00:00",
+  "end_time": "2026-08-13 12:33:00",
+  "save_reason": "test_uneven_tier",
+  "transcription": [
+    {
+      "speaker": "AI",
+      "text": "Hello Aryan, welcome! I'm an AI avatar interviewer. Could you start by telling me a little about yourself?",
+      "timestamp": "12:00:10",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Hi, I'm Aryan. I'm a backend-focused software engineer with about four years of experience, mostly in Python and PostgreSQL. I've touched frontend and cloud infrastructure along the way but my strongest work is really on the backend and database side of things.",
+      "timestamp": "12:00:22",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thanks Aryan. This interview is for the Full Stack Software Engineer position. Are you ready to proceed?",
+      "timestamp": "12:01:10",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Yes, ready.",
+      "timestamp": "12:01:18",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Walk me through your career journey and your core technical focus.",
+      "timestamp": "12:01:35",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I started doing some React work early on at Webcraft, but honestly that was never where I felt strongest. Once I moved to FinEdge I shifted almost entirely to backend Python work, and that's where I've grown the most — designing services, working with PostgreSQL schemas, optimising queries. If you ask me deep frontend questions I'll be upfront that I'm rusty there.",
+      "timestamp": "12:01:50",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "That's helpful context. Let's talk about the backend migration work — what was your specific role?",
+      "timestamp": "12:02:50",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I owned the transactions and reporting services end to end. I decided how to split responsibilities between them, designed the PostgreSQL schema for each, and set up the internal APIs they used to talk to the rest of the system. I made the call to keep reporting read-heavy and eventually consistent, since it didn't need to be transactional.",
+      "timestamp": "12:03:10",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Good detail. Tell me about the Real-Time Analytics Dashboard project on your resume.",
+      "timestamp": "12:05:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That one I mostly worked on the backend — Python workers reading off Redis pub/sub, aggregating events into short time windows before pushing them out, so we weren't overwhelming the frontend with every single event. I tuned the batching window and the worker count to hit our latency target.",
+      "timestamp": "12:05:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "And the React frontend for that dashboard — what did you build there?",
+      "timestamp": "12:06:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Honestly not much. Someone else owned most of the chart components. I think I fixed a couple of small bugs but I couldn't walk you through how the component state was structured or anything like that.",
+      "timestamp": "12:06:40",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Understood. Tell me about the Multi-Tenant SaaS Platform — specifically the schema-per-tenant design.",
+      "timestamp": "12:08:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That one was mine. Each tenant got its own PostgreSQL schema under one database, so queries were naturally isolated without needing a WHERE tenant_id filter everywhere, and it made per-tenant backups simpler. The tradeoff was migrations — I wrote a small script that looped through every tenant schema and applied the same migration, since Postgres doesn't do that for you across schemas.",
+      "timestamp": "12:08:25",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "How was that platform deployed — what did the AWS setup look like?",
+      "timestamp": "12:09:40",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I'm honestly not too sure on the deployment side — I know it ran on AWS somewhere and there was a load balancer in front of it, but the infrastructure setup was handled by someone else on the team. I stayed focused on the schema and API layer.",
+      "timestamp": "12:10:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Let's cover your technical skills. How do you approach PostgreSQL query optimisation?",
+      "timestamp": "12:12:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "First I check the slow query log, then run EXPLAIN ANALYZE to see actual row counts versus what the planner estimated — a big gap there usually means stale statistics, so I'll run ANALYZE on the table. If I see a sequential scan on a large table for a selective filter, that's my first candidate for an index. I've also rewritten a few correlated subqueries into joins, which measurably helped on our reporting service.",
+      "timestamp": "12:12:20",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How do you design a REST API — what makes a good endpoint?",
+      "timestamp": "12:13:40",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Resource-oriented URLs, correct use of status codes, and being consistent about pagination and filtering conventions across endpoints. I also try to make responses predictable — same error shape everywhere — so consumers don't need special-case handling per endpoint.",
+      "timestamp": "12:14:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How does Docker work — can you explain the concept of image layers?",
+      "timestamp": "12:15:10",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I use Docker day to day but I couldn't give you a precise explanation of layers. I know changing something early in the Dockerfile invalidates the cache for everything after it, so I try to put things that change less often near the top, but I'm going off habit more than a deep understanding of the mechanism.",
+      "timestamp": "12:15:30",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "What about React — how do you manage state in a component tree?",
+      "timestamp": "12:16:40",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I know there's useState and useContext, and Redux for more global state, but I haven't worked deeply enough with any of them recently to explain tradeoffs with confidence. This is genuinely a weak area for me right now.",
+      "timestamp": "12:17:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "The role requires owning backend architecture. Describe a system design decision you made end to end.",
+      "timestamp": "12:19:00",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "The schema-per-tenant decision I mentioned is a good example — I evaluated it against a shared-schema-with-tenant-id approach, and chose schema-per-tenant specifically because it gave us cleaner isolation and simpler per-tenant backups, even though it made cross-tenant migrations more work. I think that's the right tradeoff for a B2B product where tenants don't need to be queried together.",
+      "timestamp": "12:19:25",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Have you worked with AWS services in depth — ECS, Lambda, or similar?",
+      "timestamp": "12:20:40",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Only at a surface level — I've used the console to check on services running there but I haven't configured ECS task definitions or written Lambda functions myself. That's an area I'd need to ramp up on.",
+      "timestamp": "12:21:00",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "How do you handle CI/CD for the services you own?",
+      "timestamp": "12:22:00",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We had a pipeline set up with GitHub Actions before I joined that project, and I mostly just used it — pushed code, watched it deploy. I didn't configure it myself and I couldn't tell you the details of the deployment steps.",
+      "timestamp": "12:22:20",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Behavioral question — tell me about a time you disagreed with a technical decision.",
+      "timestamp": "12:24:00",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "When we were designing the tenant schema approach, one teammate wanted a single shared schema with a tenant_id column, mainly for simplicity. I pushed back because I was worried about query isolation bugs at our scale. We prototyped both for a week and compared, and the schema-per-tenant approach won out on isolation. I made sure to bring data to the discussion rather than just asserting my preference.",
+      "timestamp": "12:24:20",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about a time you had to quickly learn something outside your comfort zone.",
+      "timestamp": "12:25:40",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Honestly, that's an ongoing thing with frontend and cloud infra for me. When I need to touch React code I lean heavily on documentation and asking teammates who own that area, rather than pretending I already know it. I'd rather be upfront about the gap and learn properly than fake confidence and cause a bug.",
+      "timestamp": "12:26:00",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Do you have any questions for me?",
+      "timestamp": "12:27:30",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Would this role expect me to own frontend and infra work independently, or is there a team split similar to what I'm used to?",
+      "timestamp": "12:27:45",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "The team works across the stack but engineers can lean into their strengths — that's a good question for the hiring manager to expand on in a follow-up.",
+      "timestamp": "12:28:10",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That's good to know, thank you.",
+      "timestamp": "12:28:25",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thank you Aryan. You'll hear from our team within 3 to 5 business days about next steps.",
+      "timestamp": "12:29:00",
+      "phase": "CLOSING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Thanks, appreciate it.",
+      "timestamp": "12:29:10",
+      "phase": "CLOSING"
+    }
+  ]
+}

@@ -40,9 +40,16 @@ from config import (
 from cosmos_db_connector import check_endpoint_format
 
 # ── Blueprints ────────────────────────────────────────────────────────────────
+<<<<<<< Updated upstream
 from routes_avatar    import avatar_bp
 from routes_interview import interview_bp
 from routes_debug     import debug_bp
+=======
+from routes.avatar    import avatar_bp
+from routes.interview import interview_bp
+from routes.debug     import debug_bp
+from routes.routes_integrity import integrity_bp
+>>>>>>> Stashed changes
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FLASK APPLICATION FACTORY
@@ -67,6 +74,7 @@ def create_app() -> Flask:
     app.register_blueprint(avatar_bp)      # /, /api/config, /api/getSpeechToken …
     app.register_blueprint(interview_bp)   # /api/startInterview, /api/userResponse …
     app.register_blueprint(debug_bp)       # /api/debug/*, /api/healthcheck
+    app.register_blueprint(integrity_bp)   # /api/integrity/*
 
     @app.after_request
     def _add_cors_headers(response):
