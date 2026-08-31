@@ -22,11 +22,11 @@ from config import (
     COSMOS_ENDPOINT, COSMOS_DATABASE,
     COSMOS_USERS_CONTAINER, COSMOS_RESUME_CONTAINER, COSMOS_JD_CONTAINER,
 )
-from cosmos_db_connector import (
+from cosmos_db import (
     list_all_resumes, list_all_jds, list_all_users,
     diagnose_cosmos, check_endpoint_format,
 )
-from speech_service import get_speech_token, get_ice_token
+from services.speech_service import get_speech_token, get_ice_token
 
 debug_bp = Blueprint("debug", __name__)
 

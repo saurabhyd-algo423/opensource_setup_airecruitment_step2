@@ -1,0 +1,76 @@
+"""Smoke tests for the Flask app: routing and config payload shape.
+
+These only touch endpoints that make zero network calls — /api/healthcheck
+and /api/debug/* are intentionally excluded here since they call out to
+Cosmos DB and would be slow/flaky without real credentials.
+"""
+
+import uuid
+
+import app as app_module
+
+
+def _client():
+    app_module.app.config.update(TESTING=True)
+    return app_module.app.test_client()
+
+
+def test_index_serves_the_interview_ui():
+    resp = _client().get("/")
+    assert resp.status_code == 200
+    assert resp.data
+
+
+def test_api_config_shape():
+    resp = _client().get("/api/config")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    for key in (
+        "speech_region", "avatar_character", "avatar_style", "tts_voice",
+        "avatar_turn_end_delay_ms", "initial_silence_timeout_ms",
+        "end_of_utterance_silence_ms", "interrupt_min_partial_ms",
+        "turn_submit_delay_ms", "semantic_vad_min_words", "semantic_vad_timeout_ms",
+    ):
+        assert key in data, key
+
+
+def test_connect_and_release_avatar():
+    c = _client()
+    cid = str(uuid.uuid4())
+    resp = c.post("/api/connectAvatar", json={
+        "client_id": cid, "avatar_character": "lisa",
+        "avatar_style": "casual-sitting", "tts_voice": "en-US-JennyNeural",
+    })
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["client_id"] == cid
+    assert data["avatar_character"] == "lisa"
+    # "lisa" forces casual-sitting regardless of what was requested
+    assert data["avatar_style"] == "casual-sitting"
+
+    resp = c.post("/api/releaseClient", json={"client_id": cid})
+    assert resp.status_code == 200
+    assert resp.get_json()["ok"] is True
+
+
+def test_connect_avatar_defaults_when_body_is_empty():
+    resp = _client().post("/api/connectAvatar", json={})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["client_id"]  # a uuid was generated
+
+
+def test_start_interview_requires_resume_id():
+    resp = _client().post("/api/startInterview", json={})
+    assert resp.status_code == 400
+    assert "resume_id" in resp.get_json()["error"]
+
+
+def test_session_status_404_for_unknown_session():
+    resp = _client().get("/api/sessionStatus?session_id=does-not-exist")
+    assert resp.status_code == 404
+
+
+def test_favicon_returns_no_content():
+    resp = _client().get("/favicon.ico")
+    assert resp.status_code == 204

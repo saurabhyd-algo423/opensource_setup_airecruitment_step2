@@ -12,22 +12,32 @@ Responsibilities of this file (and ONLY this file):
 Everything else lives in dedicated modules:
   config.py            — env vars, shared state, openai_client
   speech_service.py    — Azure Speech / ICE token helpers
-  interview_session.py — all interview business logic
+  services/interview_session/ — live interview session service (package)
   routes_avatar.py     — Blueprint: /, /api/config, /api/getSpeechToken, etc.
   routes_interview.py  — Blueprint: /api/startInterview, /api/userResponse, etc.
   routes_debug.py      — Blueprint: /api/debug/*, /api/healthcheck
   blob_storage.py      — Azure Blob Storage helpers  (unchanged)
   cosmos_db_connector.py — Cosmos DB connector       (unchanged)
-  evaluator.py         — Post-interview AI evaluation (unchanged)
+  services/evaluation/ — Post-interview AI evaluation (orchestrator, scoring, PDF report)
+  repositories/        — Cosmos DB access for the evaluation flow
 
 Run:
     cd backend
     python app.py
 """
 
+import logging
 import os
 
 from flask import Flask, request
+
+# ── Logging: one root configuration for the whole app. Without this, the
+# logger.info()/warning()/error() calls in services/evaluation/* and
+# repositories/* have no handler and are silently dropped. ───────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 # ── Config must be imported first (triggers load_dotenv) ─────────────────────
 from config import (
@@ -37,19 +47,16 @@ from config import (
     COSMOS_ENDPOINT, COSMOS_DATABASE,
     COSMOS_USERS_CONTAINER, COSMOS_RESUME_CONTAINER, COSMOS_JD_CONTAINER,
 )
-from cosmos_db_connector import check_endpoint_format
+from cosmos_db import check_endpoint_format
+
+# ── Services / SocketIO ────────────────────────────────────────────────────────
+from services.vad_service import socketio, init_vad_namespace
 
 # ── Blueprints ────────────────────────────────────────────────────────────────
-<<<<<<< Updated upstream
-from routes_avatar    import avatar_bp
-from routes_interview import interview_bp
-from routes_debug     import debug_bp
-=======
 from routes.avatar    import avatar_bp
 from routes.interview import interview_bp
 from routes.debug     import debug_bp
 from routes.routes_integrity import integrity_bp
->>>>>>> Stashed changes
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FLASK APPLICATION FACTORY
@@ -75,6 +82,10 @@ def create_app() -> Flask:
     app.register_blueprint(interview_bp)   # /api/startInterview, /api/userResponse …
     app.register_blueprint(debug_bp)       # /api/debug/*, /api/healthcheck
     app.register_blueprint(integrity_bp)   # /api/integrity/*
+
+    # ── Initialize SocketIO & VAD namespace ──────────────────────────────────
+    socketio.init_app(app, cors_allowed_origins="*")
+    init_vad_namespace(socketio)
 
     @app.after_request
     def _add_cors_headers(response):
@@ -117,6 +128,7 @@ def _print_startup_diagnostics() -> None:
     print(f"  COSMOS_JD_CTR       : {COSMOS_JD_CONTAINER}")
     print(f"  COSMOS_USERS_CTR    : {COSMOS_USERS_CONTAINER}")
     print(f"\n  Healthcheck         : http://localhost:5000/api/healthcheck")
+    print(f"  Silero VAD WS       : ws://localhost:5000/vad")
     print(f"  List resume IDs     : http://localhost:5000/api/debug/resumes")
     print(f"  List JD IDs         : http://localhost:5000/api/debug/jds")
     print(f"  Interview UI        : http://localhost:5000/")
@@ -126,8 +138,8 @@ def _print_startup_diagnostics() -> None:
 
     # Attempt to initialize required cloud resources (containers/databases)
     try:
-        from blob_storage import init_blob_containers
-        from cosmos_db_connector import initialize_cosmos_containers
+        from services.blob_storage import init_blob_containers
+        from cosmos_db import initialize_cosmos_containers
 
         try:
             init_blob_containers()
@@ -151,4 +163,4 @@ app = create_app()
 
 if __name__ == "__main__":
     _print_startup_diagnostics()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    socketio.run(app, host="0.0.0.0", port=5000, debug=True)

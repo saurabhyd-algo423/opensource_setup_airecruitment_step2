@@ -106,7 +106,7 @@
       <div id="setup-card">
         <h2>AI-Interviewer</h2>
         <p class="hint">
-          Enter your Candidate ID from the Mail. 
+          Enable your camera and microphone, then enter your Candidate ID to begin.
         </p>
 
         <!-- Camera preview on setup screen -->
@@ -220,6 +220,9 @@
       speechRegion: "{{ speech_region }}"
     };
   </script>
+
+  <!-- Socket.IO client for Silero VAD WebSocket -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
   <!-- Main interview logic -->
   <script src="/static/interview.js"></script>

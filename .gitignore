@@ -1,9 +1,10 @@
-@'
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 .env
+env
+backend/.env
 .venv/
 venv/
 node_modules/
@@ -11,4 +12,6 @@ dist/
 build/
 *.log
 .DS_Store
-'@ | Set-Content .gitignore
+.pytest_cache/
+.ruff_cache/
+reports/
