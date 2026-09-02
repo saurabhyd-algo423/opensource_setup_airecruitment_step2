@@ -20,6 +20,7 @@ single-file module, split into feature submodules:
   POST /api/finalizeInterview        → trigger background AI evaluation
   GET  /api/notifications            → HR notification bell
   POST /api/reportViolation          → report tab-switch/fullscreen integrity violation
+  POST /api/integrityFlag            → record camera/face/gaze integrity flag
 """
 
 from flask import Blueprint

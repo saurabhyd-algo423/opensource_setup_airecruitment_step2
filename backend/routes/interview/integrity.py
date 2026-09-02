@@ -1,12 +1,18 @@
 """
 integrity.py
 ============
-Route handler for reporting client-side anti-cheating & integrity violations:
-  POST /api/reportViolation
+Route handlers for reporting client-side anti-cheating & integrity events:
+  POST /api/reportViolation  -> tab-switch / fullscreen lockdown violations
+  POST /api/integrityFlag    -> camera / facial integrity events (MediaPipe)
 """
 
 from flask import request, jsonify
-from services.anti_cheating import process_tab_switch_violation
+
+from config import interview_sessions, sessions_lock
+from services.anti_cheating import (
+    process_tab_switch_violation,
+    record_integrity_flag,
+)
 from .session import _process_background_evaluation
 from . import interview_bp
 
@@ -41,3 +47,31 @@ def api_report_violation():
         return jsonify(payload), status
 
     return jsonify({"error": f"Unknown violation_type '{violation_type}'"}), 400
+
+
+@interview_bp.route("/api/integrityFlag", methods=["POST"])
+def api_integrity_flag():
+    """
+    POST body: {
+        "session_id": "<UUID>",
+        "flag_type": "no_face" | "multiple_faces" | "gaze_away",
+        "duration_ms": <int>
+    }
+
+    Records camera and visual integrity events from MediaPipe into session state.
+    """
+    data = request.get_json(force=True, silent=True) or {}
+    session_id = data.get("session_id")
+    flag_type = data.get("flag_type")
+    duration_ms = data.get("duration_ms", 0)
+
+    if not session_id or not flag_type:
+        return jsonify({"error": "session_id and flag_type are required"}), 400
+
+    with sessions_lock:
+        state = interview_sessions.get(session_id)
+        if not state:
+            return jsonify({"error": "Session not found"}), 404
+        record_integrity_flag(state, flag_type, duration_ms)
+
+    return jsonify({"status": "ok"})
