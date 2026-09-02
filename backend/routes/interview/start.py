@@ -20,8 +20,8 @@ from services.interview_session import (
     create_session,
     get_ai_response,
     auto_save_session,
-    process_reconnect_attempt,
 )
+from services.anti_cheating import process_reconnect_attempt
 from .session import _process_background_evaluation
 
 from . import interview_bp

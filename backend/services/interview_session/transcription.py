@@ -60,6 +60,8 @@ def build_transcription_payload(sid: str, state: dict, save_reason: str = "backg
         "covered_projects":     list(state["covered_projects"]),
         "reconnect_count":      state.get("reconnect_count", 0),
         "reconnect_history":    state.get("reconnect_history", []),
+        "tab_switch_count":     state.get("tab_switch_count", 0),
+        "tab_switch_history":   state.get("tab_switch_history", []),
         "flags":                state.get("flags", []),
         "transcription":        numbered_turns,
     }

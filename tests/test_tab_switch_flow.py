@@ -1,0 +1,141 @@
+"""
+test_tab_switch_flow.py
+=======================
+Unit and route tests for the Anti-Cheating & Integrity tab switch detection flow:
+  1. Violation 1 & 2 return 200 WARNING, session stays active, flags appended.
+  2. Violation 3 returns 403 CAP_EXCEEDED, session deactivated, eval triggered.
+  3. Nonexistent session returns 404 SESSION_NOT_FOUND.
+  4. Independent counters: reconnects and tab switches do not overwrite each other.
+  5. HTTP endpoint POST /api/reportViolation.
+"""
+
+import pytest
+from config import interview_sessions, sessions_lock, TAB_SWITCH_CAP
+from services.interview_session.session_factory import create_session
+from services.anti_cheating import (
+    process_tab_switch_violation,
+    process_reconnect_attempt,
+)
+from app import app
+
+
+@pytest.fixture(autouse=True)
+def clean_sessions():
+    with sessions_lock:
+        interview_sessions.clear()
+    yield
+    with sessions_lock:
+        interview_sessions.clear()
+
+
+@pytest.fixture
+def client():
+    app.config["TESTING"] = True
+    with app.test_client() as client:
+        yield client
+
+
+def test_tab_switch_warnings_and_hard_stop():
+    resume_id = "Test_Candidate_Integrity_1"
+    state = create_session(resume="Resume text", jd="JD text", candidate_name="Test Candidate")
+    state["resume_id"] = resume_id
+
+    with sessions_lock:
+        interview_sessions["sid_integrity_1"] = state
+
+    # Violation 1
+    res_type, payload, status = process_tab_switch_violation(resume_id=resume_id)
+    assert res_type == "WARNING"
+    assert status == 200
+    assert payload["violation_count"] == 1
+    assert payload["cap"] == TAB_SWITCH_CAP
+    assert payload["remaining_violations"] == 2
+    assert state["active"] is True
+    assert "TAB_SWITCH_WARNING_1" in state["flags"]
+    assert state["tab_switch_count"] == 1
+    assert len(state["tab_switch_history"]) == 1
+
+    # Violation 2
+    res_type, payload, status = process_tab_switch_violation(resume_id=resume_id)
+    assert res_type == "WARNING"
+    assert status == 200
+    assert payload["violation_count"] == 2
+    assert payload["remaining_violations"] == 1
+    assert state["active"] is True
+    assert "TAB_SWITCH_WARNING_2" in state["flags"]
+    assert state["tab_switch_count"] == 2
+    assert len(state["tab_switch_history"]) == 2
+
+    # Violation 3 (Hard Stop)
+    eval_triggered = []
+    def mock_eval(rid):
+        eval_triggered.append(rid)
+
+    res_type, payload, status = process_tab_switch_violation(
+        resume_id=resume_id,
+        on_eval_trigger=mock_eval,
+    )
+    assert res_type == "CAP_EXCEEDED"
+    assert status == 403
+    assert payload["violation_count"] == 3
+    assert payload["tab_switch_cap_exceeded"] is True
+    assert state["active"] is False
+    assert state["terminal_reason"] == "tab_switch_cap_exceeded"
+    assert "HARD_STOP_TAB_SWITCH_CAP_EXCEEDED" in state["flags"]
+    assert eval_triggered == [resume_id]
+
+
+def test_tab_switch_session_not_found():
+    res_type, payload, status = process_tab_switch_violation(resume_id="Nonexistent_Resume")
+    assert res_type == "SESSION_NOT_FOUND"
+    assert status == 404
+    assert payload["result_type"] == "SESSION_NOT_FOUND"
+
+
+def test_independent_counters_reconnect_and_tab_switch():
+    resume_id = "Test_Candidate_Independent_Counters"
+    state = create_session(resume="Resume text", jd="JD text", candidate_name="Test Candidate")
+    state["resume_id"] = resume_id
+    state["active_connection_id"] = "conn_main"
+
+    with sessions_lock:
+        interview_sessions["sid_independent"] = state
+
+    # Trigger 1 reconnect
+    process_reconnect_attempt(resume_id=resume_id, incoming_connection_id="conn_main")
+    # Trigger 1 tab switch
+    process_tab_switch_violation(resume_id=resume_id)
+
+    # Trigger second of each
+    process_reconnect_attempt(resume_id=resume_id, incoming_connection_id="conn_main")
+    process_tab_switch_violation(resume_id=resume_id)
+
+    assert state["reconnect_count"] == 2
+    assert state["tab_switch_count"] == 2
+    assert state["active"] is True
+    assert "TAB_SWITCH_WARNING_1" in state["flags"]
+    assert "TAB_SWITCH_WARNING_2" in state["flags"]
+
+
+def test_api_report_violation_endpoint(client):
+    resume_id = "Test_Candidate_Route_Report"
+    state = create_session(resume="Resume text", jd="JD text", candidate_name="Test Candidate")
+    state["resume_id"] = resume_id
+
+    with sessions_lock:
+        interview_sessions["sid_route_report"] = state
+
+    # Test missing payload
+    resp = client.post("/api/reportViolation", json={})
+    assert resp.status_code == 400
+
+    # Test tab_switch violation 1 via endpoint
+    resp = client.post("/api/reportViolation", json={
+        "resume_id": resume_id,
+        "session_id": "sid_route_report",
+        "violation_type": "tab_switch",
+    })
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["result_type"] == "WARNING"
+    assert data["violation_count"] == 1

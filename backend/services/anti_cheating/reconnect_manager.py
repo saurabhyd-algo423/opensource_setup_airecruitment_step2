@@ -9,27 +9,15 @@ Handles Session Resume-in-Place lifecycle & security validation:
 """
 
 import datetime
-import threading
 from config import (
-    interview_sessions,
-    sessions_lock,
     RECONNECT_GRACE_WINDOW_MINUTES,
     FREE_RECONNECT_CAP,
     CONNECTION_PING_TIMEOUT_SECONDS,
 )
-from services.interview_session.transcription import auto_save_session
-
-
-def find_active_session_for_candidate(resume_id: str):
-    """
-    Finds existing session in `interview_sessions` for `resume_id` where active=True.
-    Returns (session_id, state_dict) or (None, None).
-    """
-    with sessions_lock:
-        for sid_key, s in interview_sessions.items():
-            if s.get("resume_id") == resume_id and s.get("active", True):
-                return sid_key, s
-    return None, None
+from services.anti_cheating.violation_manager import (
+    find_active_session_for_candidate,
+    record_violation,
+)
 
 
 def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None, on_eval_trigger=None):
@@ -41,7 +29,7 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
       - payload_or_error_dict: dict containing JSON response fields
       - status_code: HTTP status integer (200, 403, 409)
     """
-    sid, state = find_active_session_for_candidate(resume_id)
+    sid, state = find_active_session_for_candidate(resume_id=resume_id)
     if not state:
         return "NEW", None, 200
 
@@ -78,15 +66,15 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
     grace_seconds = RECONNECT_GRACE_WINDOW_MINUTES * 60
     if elapsed_disconnect > grace_seconds:
         print(f"[Reconnect] Sid {sid[:8]} grace window expired ({elapsed_disconnect:.0f}s > {grace_seconds}s). Auto-finalising.")
-        state["active"] = False
-        state["terminal_reason"] = "grace_expired"
-        if "HARD_STOP_GRACE_EXPIRED" not in state.get("flags", []):
-            state.setdefault("flags", []).append("HARD_STOP_GRACE_EXPIRED")
-
-        auto_save_session(sid, state, save_reason="grace_expired")
-
-        if on_eval_trigger:
-            threading.Thread(target=on_eval_trigger, args=(resume_id,), daemon=True).start()
+        record_violation(
+            sid=sid,
+            state=state,
+            flag_name="HARD_STOP_GRACE_EXPIRED",
+            save_reason="grace_expired",
+            is_terminal=True,
+            terminal_reason="grace_expired",
+            on_eval_trigger=on_eval_trigger,
+        )
 
         return "GRACE_EXPIRED", {
             "error": f"Your session grace window ({RECONNECT_GRACE_WINDOW_MINUTES} minutes) has expired. This interview has been concluded and submitted to HR for evaluation.",
@@ -96,23 +84,24 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
     # 4. Increment Reconnect Count
     new_rcount = state.get("reconnect_count", 0) + 1
     state["reconnect_count"] = new_rcount
-    state.setdefault("reconnect_history", []).append({
+    reconnect_entry = {
         "timestamp": now.isoformat(),
         "disconnect_duration_seconds": round(elapsed_disconnect, 1)
-    })
+    }
+    state.setdefault("reconnect_history", []).append(reconnect_entry)
 
     # 5. Check Free Reconnect Cap (Hard Stop at 3rd reconnect)
     if new_rcount > FREE_RECONNECT_CAP:
         print(f"[Reconnect] Sid {sid[:8]} hard stop reached ({new_rcount} > {FREE_RECONNECT_CAP}). Finalising session.")
-        state["active"] = False
-        state["terminal_reason"] = "cap_exceeded"
-        if "HARD_STOP_RECONNECT_CAP_EXCEEDED" not in state.get("flags", []):
-            state.setdefault("flags", []).append("HARD_STOP_RECONNECT_CAP_EXCEEDED")
-
-        auto_save_session(sid, state, save_reason="reconnect_cap_exceeded")
-
-        if on_eval_trigger:
-            threading.Thread(target=on_eval_trigger, args=(resume_id,), daemon=True).start()
+        record_violation(
+            sid=sid,
+            state=state,
+            flag_name="HARD_STOP_RECONNECT_CAP_EXCEEDED",
+            save_reason="reconnect_cap_exceeded",
+            is_terminal=True,
+            terminal_reason="cap_exceeded",
+            on_eval_trigger=on_eval_trigger,
+        )
 
         return "CAP_EXCEEDED", {
             "error": "You have reached the maximum number of permitted session resumptions. This interview has been concluded and submitted to HR for evaluation.",

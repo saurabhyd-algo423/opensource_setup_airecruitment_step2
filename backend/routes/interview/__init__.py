@@ -19,11 +19,11 @@ single-file module, split into feature submodules:
   POST /api/uploadRecording          → upload webm recording chunk
   POST /api/finalizeInterview        → trigger background AI evaluation
   GET  /api/notifications            → HR notification bell
-  POST /api/notifications/mark-read  → mark HR notifications read
+  POST /api/reportViolation          → report tab-switch/fullscreen integrity violation
 """
 
 from flask import Blueprint
 
 interview_bp = Blueprint("interview", __name__)
 
-from . import start, turn, interrupt, nudge, session  # noqa: E402,F401
+from . import start, turn, interrupt, nudge, session, integrity  # noqa: E402,F401

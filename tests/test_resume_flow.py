@@ -13,7 +13,7 @@ import datetime
 import pytest
 from config import interview_sessions, sessions_lock
 from services.interview_session.session_factory import create_session
-from services.interview_session.reconnect_manager import (
+from services.anti_cheating import (
     process_reconnect_attempt,
     find_active_session_for_candidate,
 )
