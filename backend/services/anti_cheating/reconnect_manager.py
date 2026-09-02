@@ -14,10 +14,13 @@ from config import (
     FREE_RECONNECT_CAP,
     CONNECTION_PING_TIMEOUT_SECONDS,
 )
+from services.interview_session.phases_config import PHASES
 from services.anti_cheating.violation_manager import (
     find_active_session_for_candidate,
     record_violation,
+    record_integrity_event,
 )
+
 
 
 def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None, on_eval_trigger=None):
@@ -89,6 +92,17 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
         "disconnect_duration_seconds": round(elapsed_disconnect, 1)
     }
     state.setdefault("reconnect_history", []).append(reconnect_entry)
+
+    phase_idx = state.get("current_phase", 0)
+    phase_name = PHASES[phase_idx] if 0 <= phase_idx < len(PHASES) else "UNKNOWN"
+    record_integrity_event(state, {
+        "type": "reconnect",
+        "reconnect_number": new_rcount,
+        "disconnect_duration_seconds": round(elapsed_disconnect, 1),
+        "phase": phase_name,
+        "timestamp": now.strftime("%H:%M:%S"),
+    })
+
 
     # 5. Check Free Reconnect Cap (Hard Stop at 3rd reconnect)
     if new_rcount > FREE_RECONNECT_CAP:

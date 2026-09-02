@@ -72,3 +72,20 @@ def record_violation(
             except Exception as e:
                 print(f"[ViolationManager] Auto-save error for {sid[:8]}: {e}")
         threading.Thread(target=_bg_save, daemon=True).start()
+
+
+def record_integrity_event(state: dict, event: dict) -> None:
+    """
+    Appends a standardized chronological integrity event to state['integrity_log'].
+    Event schema:
+      {
+        "type": "tab_switch" | "reconnect" | "camera_no_face" | "camera_multiple_faces" | "camera_gaze_away",
+        "timestamp": "HH:MM:SS",
+        "phase": "<CURRENT_PHASE>",
+        ... [extra optional metadata like duration_ms, count, etc.]
+      }
+    """
+    if "integrity_log" not in state:
+        state["integrity_log"] = []
+    state["integrity_log"].append(event)
+

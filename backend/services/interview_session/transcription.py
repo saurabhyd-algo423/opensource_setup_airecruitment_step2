@@ -63,9 +63,11 @@ def build_transcription_payload(sid: str, state: dict, save_reason: str = "backg
         "tab_switch_count":     state.get("tab_switch_count", 0),
         "tab_switch_history":   state.get("tab_switch_history", []),
         "flags":                state.get("flags", []),
-        "transcription":        numbered_turns,
+        "integrity_log":        state.get("integrity_log", []),
         "integrity_flags":      state.get("integrity_flags", []),
+        "transcription":        numbered_turns,
     }
+
 
 
 def auto_save_session(sid: str, state: dict, save_reason: str = "background") -> bool:

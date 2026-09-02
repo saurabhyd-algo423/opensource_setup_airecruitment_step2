@@ -139,3 +139,38 @@ def test_api_report_violation_endpoint(client):
     data = resp.get_json()
     assert data["result_type"] == "WARNING"
     assert data["violation_count"] == 1
+
+
+def test_unified_integrity_log(client):
+    resume_id = "Test_Candidate_Unified_Log"
+    state = create_session(resume="Resume text", jd="JD text", candidate_name="Test Candidate")
+    state["resume_id"] = resume_id
+    state["active_connection_id"] = "conn_1"
+
+    with sessions_lock:
+        interview_sessions["sid_unified"] = state
+
+    # 1. Trigger tab switch
+    process_tab_switch_violation(resume_id=resume_id)
+
+    # 2. Trigger camera integrity flag via endpoint
+    resp = client.post("/api/integrityFlag", json={
+        "session_id": "sid_unified",
+        "flag_type": "no_face",
+        "duration_ms": 5000,
+    })
+    assert resp.status_code == 200
+
+    # 3. Trigger reconnect
+    process_reconnect_attempt(resume_id=resume_id, incoming_connection_id="conn_1")
+
+    # Assert unified chronological integrity_log has all 3 events
+    log = state.get("integrity_log", [])
+    assert len(log) == 3
+    assert log[0]["type"] == "tab_switch"
+    assert log[0]["violation_number"] == 1
+    assert log[1]["type"] == "camera_no_face"
+    assert log[1]["duration_ms"] == 5000
+    assert log[2]["type"] == "reconnect"
+    assert log[2]["reconnect_number"] == 1
+

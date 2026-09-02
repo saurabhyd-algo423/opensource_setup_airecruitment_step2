@@ -10,10 +10,13 @@ Handles Tab Switch / Focus Loss / Integrity Violation logic:
 
 import datetime
 from config import TAB_SWITCH_CAP
+from services.interview_session.phases_config import PHASES
 from services.anti_cheating.violation_manager import (
     find_active_session_for_candidate,
     record_violation,
+    record_integrity_event,
 )
+
 
 
 def process_tab_switch_violation(
@@ -54,6 +57,17 @@ def process_tab_switch_violation(
         "elapsed_formatted": f"{mins}:{secs:02d}",
     }
     state.setdefault("tab_switch_history", []).append(history_entry)
+
+    phase_idx = state.get("current_phase", 0)
+    phase_name = PHASES[phase_idx] if 0 <= phase_idx < len(PHASES) else "UNKNOWN"
+    record_integrity_event(state, {
+        "type": "tab_switch",
+        "violation_number": new_count,
+        "elapsed_seconds": elapsed_seconds,
+        "phase": phase_name,
+        "timestamp": now.strftime("%H:%M:%S"),
+    })
+
 
     # 2. Check if cap is exceeded
     if new_count >= TAB_SWITCH_CAP:
