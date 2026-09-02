@@ -1,0 +1,33 @@
+{
+  "id": "TEST_JD_fullstack_engineer_xyz456",
+  "metadata": {
+    "title": "Full Stack Software Engineer",
+    "required_skills": [
+      "Python",
+      "React",
+      "PostgreSQL",
+      "Docker",
+      "AWS",
+      "REST APIs",
+      "FastAPI"
+    ],
+    "nice_to_have_skills": [
+      "Redis",
+      "TypeScript",
+      "Kubernetes",
+      "GraphQL",
+      "CI/CD pipelines"
+    ],
+    "responsibilities": [
+      "Design and build scalable RESTful APIs using Python and FastAPI",
+      "Develop responsive frontend interfaces using React and TypeScript",
+      "Manage and optimise relational databases (PostgreSQL)",
+      "Deploy and maintain containerised services on AWS (ECS, Lambda, S3)",
+      "Implement caching strategies using Redis or similar technologies",
+      "Write automated tests and maintain CI/CD pipelines",
+      "Collaborate with cross-functional teams in agile sprints",
+      "Participate in system design discussions and architecture reviews"
+    ]
+  },
+  "recruiter_comments": "Focus on AWS cloud experience and system design ability. We need someone who can own the backend architecture end-to-end. Probe depth of PostgreSQL knowledge — we have heavy query optimisation needs."
+}

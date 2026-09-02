@@ -1,0 +1,263 @@
+{
+  "session_id": "test_session_top_tier_001",
+  "resume_id": "TEST_CANDIDATE_aryan_mehta_abc123",
+  "jd_id": "TEST_JD_fullstack_engineer_xyz456",
+  "candidate_name": "Aryan Mehta",
+  "start_time": "2026-08-13 09:00:00",
+  "end_time": "2026-08-13 09:35:00",
+  "save_reason": "test_top_tier",
+  "transcription": [
+    {
+      "speaker": "AI",
+      "text": "Hello Aryan, welcome! I'm an AI avatar interviewer. I may take a few seconds to process before responding — please be patient. Could you start by telling me a little about yourself?",
+      "timestamp": "09:00:10",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Sure! I'm Aryan Mehta, a full stack software engineer based in Bangalore. I've been in the industry for about four years now. I started at Webcraft Solutions where I built React frontends and integrated payment gateways. For the past two years I've been at FinEdge Technologies working on Python microservices, PostgreSQL, and AWS infrastructure. I really enjoy the full-stack ownership — from API design all the way to frontend delivery.",
+      "timestamp": "09:00:25",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thanks Aryan, great introduction! This interview is for the Full Stack Software Engineer position. Are you ready to proceed?",
+      "timestamp": "09:01:20",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Yes, absolutely ready to proceed.",
+      "timestamp": "09:01:30",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Excellent. Walk me through your career journey — what's been the core focus of your engineering work over the past four years?",
+      "timestamp": "09:01:45",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "My career has had two main chapters. In my first two years at Webcraft I was primarily frontend-focused — I built reusable React component libraries, integrated REST APIs from the backend team, and set up our GitHub Actions CI/CD pipeline. That gave me a solid foundation in TypeScript and testing patterns. When I joined FinEdge, the scope shifted dramatically. I became responsible for backend microservices in Python using FastAPI. We had a monolith that was struggling with scale, so I led the decomposition effort — identifying service boundaries, setting up Docker containers, and orchestrating deployments on AWS ECS. That experience taught me a lot about distributed systems, API contracts, and operational concerns like monitoring and alerting.",
+      "timestamp": "09:02:00",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Impressive. You mentioned migrating the monolith to microservices. What was the most technically challenging part of that migration?",
+      "timestamp": "09:03:10",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "The hardest part was data ownership. With a monolith you have one shared database and every module can read anything. When you split into microservices you need each service to own its data. We had circular dependencies in the schema — tables that multiple modules depended on. We used the strangler fig pattern: we first built the new service behind a feature flag, mirrored writes to both the old and new tables for a few weeks while we validated data consistency, then cut over traffic. We also had to introduce an event bus — we used AWS SQS — so services could communicate asynchronously instead of direct DB joins.",
+      "timestamp": "09:03:30",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "That's a mature approach. How did you handle rollback if the new service had issues post-cutover?",
+      "timestamp": "09:04:40",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We maintained the feature flag in a configuration service. If the new service started throwing errors beyond our error budget threshold — we tracked that in CloudWatch — the on-call engineer could toggle the flag back to route traffic to the monolith within seconds. The dual-write period meant the old tables still had consistent data, so the rollback was clean. We kept that dual-write running for 30 days post-cutover as a safety net.",
+      "timestamp": "09:04:55",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Excellent. Let's talk about your projects. Tell me about the Real-Time Analytics Dashboard you built.",
+      "timestamp": "09:06:15",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That was one of the most technically demanding projects I've worked on. The requirement was to display live financial transaction data — think trades, account balances — updating in under 500 milliseconds on the frontend. We had multiple upstream data producers publishing events at roughly 10,000 events per second at peak. I designed the pipeline as follows: producers publish to Redis pub/sub channels. We had Python worker processes — I used asyncio for concurrency — subscribing to those channels, aggregating events into 200ms windows, then pushing aggregated updates over WebSocket to the frontend. On the React side I used a custom hook that managed the WebSocket connection with reconnection logic and fed data into Recharts for visualisation. The key challenge was backpressure — if the frontend was slow to render, we'd drop intermediate frames rather than queuing them up and causing lag.",
+      "timestamp": "09:06:35",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "How did you ensure the aggregation was accurate — were there any race conditions in the 200ms windowing?",
+      "timestamp": "09:08:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Good question. Race conditions were a real concern. Each worker process was responsible for a specific set of channel partitions — we partitioned by instrument ID — so there was no overlap between workers. Within a single worker, asyncio's event loop is single-threaded, which means the aggregation logic was inherently sequential. We did have a shared Redis sorted set for global counters — for total trade volume — and there we used Redis's atomic ZADD command plus Lua scripts for read-modify-write operations to avoid races. We tested this with chaos testing, artificially delaying some producers to see if the aggregation held up.",
+      "timestamp": "09:08:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Very thorough. Tell me about your Multi-Tenant SaaS Platform project.",
+      "timestamp": "09:10:00",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We built a B2B SaaS platform where each customer organisation is isolated from others. We chose a schema-per-tenant approach in PostgreSQL — every tenant gets their own schema with the same table structure. On connection, we set the search_path to the tenant's schema using a middleware layer that reads the tenant from the JWT. This gave us strong data isolation without the operational overhead of separate databases. The admin dashboard let us provision new tenants in seconds — we wrote a migration script that created the schema and ran Alembic migrations automatically. Auth was JWT-based with refresh tokens stored in an HTTP-only cookie to prevent XSS. We had about 80 tenants in production at peak.",
+      "timestamp": "09:10:20",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "What tradeoffs did schema-per-tenant have compared to row-level security or separate databases?",
+      "timestamp": "09:11:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Row-level security is simpler to manage operationally — one schema, one set of migrations — but you risk data leakage if a policy is misconfigured, and cross-tenant queries can get expensive without careful indexing. Separate databases give the strongest isolation and let you scale each tenant independently, but managing hundreds of databases is a DevOps nightmare. Schema-per-tenant sits in the middle: strong isolation, easy provisioning, shared connection pool. The downside we hit was that connection pooling became complex — PgBouncer doesn't support search_path switching in transaction pooling mode, so we had to use session pooling which is less efficient. If we rebuilt today I'd probably evaluate row-level security more seriously given how much PostgreSQL has improved it.",
+      "timestamp": "09:11:50",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Let's talk about your Serverless Image Processing Pipeline on AWS.",
+      "timestamp": "09:13:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "This one was interesting for the performance constraints. We needed to process 500K image jobs per day with sub-second latency on Lambda. Images arrived via S3 upload events — we used S3 event notifications to trigger an SQS queue, and Lambda consumed from that queue in batches of 10. The processing itself used Pillow for resizing and an open-source C library for compression. Cold starts were the main enemy here — a Python Lambda with image libraries could take 2 to 3 seconds to start if it hadn't been invoked recently. We solved this with provisioned concurrency for the peak hours and a warm-up pinger for off-peak. We also built the deployment package carefully to minimise size — we stripped unnecessary parts of the image libraries and used Lambda layers to separate the heavy dependencies from the function code so the function zip itself stayed small.",
+      "timestamp": "09:13:50",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "How did you handle failures and retries in the SQS-Lambda integration?",
+      "timestamp": "09:15:10",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "SQS has built-in retry semantics. We set the visibility timeout to twice the Lambda function timeout — so if Lambda timed out, the message reappeared after the visibility period. We set max receive count to 3, so after 3 failures the message went to a dead-letter queue. We had a separate Lambda monitoring the DLQ — it sent an alert to our Slack channel with the message payload so the team could investigate. For poison pill messages — malformed images that would always fail — we wrote a replay utility that let us manually reprocess or discard DLQ items.",
+      "timestamp": "09:15:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Great depth on all three projects. Let's now cover your core technical skills. Can you explain how you approach PostgreSQL query optimisation when you notice performance issues?",
+      "timestamp": "09:17:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "My approach starts with identifying the slow query using pg_stat_statements or the slow query log — I sort by total time rather than average because high-frequency moderate queries often cost more overall than occasional slow ones. Then I run EXPLAIN ANALYZE to see the actual execution plan — specifically looking for sequential scans on large tables, nested loop joins with high estimated rows, or sorts without supporting indexes. From there my toolkit is: add indexes for common filter/sort columns, use partial indexes if the query always has a specific filter predicate, rewrite subqueries as CTEs or lateral joins where the planner handles them better, and check if statistics are stale with ANALYZE. For really complex cases I've used pg_hint_plan to force a specific plan while we investigated why the planner was making a bad choice.",
+      "timestamp": "09:17:20",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Walk me through how Docker layers work and how you optimise Dockerfile build times.",
+      "timestamp": "09:18:30",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Docker builds images as a stack of layers. Each instruction in a Dockerfile creates a new layer, and layers are cached based on their content and the content of layers below them. The key insight for build optimisation is to order instructions from least-frequently-changing to most-frequently-changing. So I always copy dependency manifests — requirements.txt or package.json — and install dependencies before copying the application source code. That way a code change only invalidates the layers from the COPY src onwards, and the dependency installation layer is reused from cache. For Python specifically, I also use multi-stage builds: the build stage installs all the dev tools and compiles any C extensions, and the final stage is a slim image that only copies the compiled artifacts. This can cut image size by 50 to 70 percent.",
+      "timestamp": "09:18:55",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How do you manage environment-specific configuration across your Docker deployments?",
+      "timestamp": "09:20:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We follow the twelve-factor app principle of separating config from code. Secrets and environment-specific values are never baked into images — they're injected at runtime. In development we use a .env file with docker-compose. In AWS ECS production, we use the Task Definition's environment block for non-sensitive config and AWS Secrets Manager for secrets — ECS can pull from Secrets Manager and inject as environment variables without the container ever needing AWS credentials directly. We also use AWS Systems Manager Parameter Store for shared config values that multiple services need. The benefit is the same Docker image artifact goes through dev, staging, and prod with zero changes to the image.",
+      "timestamp": "09:20:20",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Let's look at JD alignment. We need someone who can own backend architecture end-to-end. Can you describe a time you drove an architectural decision from start to production?",
+      "timestamp": "09:22:00",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "The Redis caching layer at FinEdge is a good example. Our PostgreSQL databases were under heavy read load — same product catalogue queries firing thousands of times per minute. I identified this by analysing pg_stat_statements and found 15 queries accounting for 70 percent of our DB CPU. I proposed a read-through cache with Redis. I designed the cache key scheme — product:{id}:v{version} — with a TTL based on how frequently each data type changed. I wrote an RFC document comparing Redis versus Memcached for our use case, got sign-off from the tech lead and product manager, then built it in a two-week sprint. Post-launch, DB CPU dropped by 60 percent and API p95 latency went from 280ms to 45ms. I also set up cache invalidation logic on the write path and a cache miss monitoring alert to catch any staleness issues.",
+      "timestamp": "09:22:30",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Our role requires designing APIs for multiple consuming clients. How do you approach API versioning and backward compatibility?",
+      "timestamp": "09:23:45",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I prefer URL versioning for REST APIs — /api/v1/, /api/v2/ — because it's explicit and easy to route in a reverse proxy. For backward compatibility I follow a few rules: never remove or rename a field in an existing version's response, only add optional fields; never change the meaning of an existing field. When we need a breaking change we create a new version and run both in parallel with a deprecation notice in the response headers. We used a consumer-driven contract testing approach with Pact — each consuming client defines the API shape it depends on, and our CI fails if we break any registered contract. This catches breaking changes before they reach production.",
+      "timestamp": "09:24:10",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Excellent. Behavioral question: Tell me about a time you had to push back on a deadline or technical decision.",
+      "timestamp": "09:26:00",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Situation: During the monolith migration, product management wanted us to also build two new features in the same sprint. I felt strongly this was too risky — migrations are already high-risk and context-switching the team would increase defect rates. Task: I needed to communicate this without it seeming like engineering was blocking the business. Action: I prepared a risk analysis document showing the historical defect rate when we shipped migrations alongside features versus standalone. I proposed splitting the sprint — complete the migration in week one, then add the features in week two with a one-day buffer. I also offered an alternative: if both were truly urgent, we could resource the migration with the existing team and pull in one contractor for the new features. Result: leadership agreed to the split-sprint approach. The migration shipped cleanly with zero production incidents, and both features went out the following week. Leadership later said they appreciated the proactive risk communication.",
+      "timestamp": "09:26:20",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Great example of structured thinking. One more — describe a situation where you had to learn a new technology quickly to solve a production problem.",
+      "timestamp": "09:27:40",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "When our Lambda function started hitting memory limits under peak load, I'd never used Lambda Power Tuning before. Situation: we were seeing 30 percent of invocations getting killed due to memory exhaustion, which meant silent data loss. Task: find the optimal memory setting without trial-and-error guessing in production. Action: I found the AWS Lambda Power Tuning open-source Step Functions tool, read the documentation in the morning, deployed it in our dev account, and ran it against a representative payload. Within two hours I had a cost-vs-performance graph showing that 1024MB was the sweet spot — it cut execution time by 40 percent and the cost delta was negligible at our volume. Result: deployed the change to production, memory errors dropped to zero, and we actually reduced monthly Lambda spend because the faster execution offset the higher per-GB cost.",
+      "timestamp": "09:28:00",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Excellent answers throughout. Do you have any questions for me about the role or team?",
+      "timestamp": "09:29:30",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Yes, a couple. First — what does the current infrastructure look like for the backend services? Are you primarily on AWS or is it multi-cloud? And second — how does the team handle on-call and incident response? I want to understand the operational expectations.",
+      "timestamp": "09:29:45",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "Good questions. We're primarily AWS-based. On-call is shared across the team on a weekly rotation with a strong emphasis on runbook documentation. Anything else?",
+      "timestamp": "09:30:30",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That covers it, thank you.",
+      "timestamp": "09:30:45",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thank you so much Aryan — this was a fantastic interview. You'll hear from our team within 3 to 5 business days about the next steps. We really appreciate your time today.",
+      "timestamp": "09:31:00",
+      "phase": "CLOSING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Thank you very much. I enjoyed the conversation and I'm excited about the opportunity. Looking forward to hearing from you.",
+      "timestamp": "09:31:20",
+      "phase": "CLOSING"
+    }
+  ]
+}

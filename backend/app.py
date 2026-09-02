@@ -56,6 +56,7 @@ from services.vad_service import socketio, init_vad_namespace
 from routes.avatar    import avatar_bp
 from routes.interview import interview_bp
 from routes.debug     import debug_bp
+from routes.routes_integrity import integrity_bp
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FLASK APPLICATION FACTORY
@@ -80,6 +81,7 @@ def create_app() -> Flask:
     app.register_blueprint(avatar_bp)      # /, /api/config, /api/getSpeechToken …
     app.register_blueprint(interview_bp)   # /api/startInterview, /api/userResponse …
     app.register_blueprint(debug_bp)       # /api/debug/*, /api/healthcheck
+    app.register_blueprint(integrity_bp)   # /api/integrity/*
 
     # ── Initialize SocketIO & VAD namespace ──────────────────────────────────
     socketio.init_app(app, cors_allowed_origins="*")

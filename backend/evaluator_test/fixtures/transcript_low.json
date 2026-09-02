@@ -1,0 +1,287 @@
+{
+  "session_id": "test_session_low_tier_003",
+  "resume_id": "TEST_CANDIDATE_aryan_mehta_abc123",
+  "jd_id": "TEST_JD_fullstack_engineer_xyz456",
+  "candidate_name": "Aryan Mehta",
+  "start_time": "2026-08-13 11:00:00",
+  "end_time": "2026-08-13 11:31:00",
+  "save_reason": "test_low_tier",
+  "transcription": [
+    {
+      "speaker": "AI",
+      "text": "Hello Aryan, welcome! I'm an AI avatar interviewer. Could you start by telling me a little about yourself?",
+      "timestamp": "11:00:10",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Hi. I'm Aryan. I'm a software developer. I've been working for a few years.",
+      "timestamp": "11:00:20",
+      "phase": "GREETING"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thanks Aryan. This interview is for the Full Stack Software Engineer position. Are you ready to proceed?",
+      "timestamp": "11:01:00",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Yes.",
+      "timestamp": "11:01:05",
+      "phase": "ROLE_CONFIRMATION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Walk me through your career journey and the core technical work you've done.",
+      "timestamp": "11:01:30",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I've worked at two companies. First one I did frontend, React stuff. Second one backend in Python. I've done both so I'm a full stack developer.",
+      "timestamp": "11:01:45",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Can you give me more detail on what you built at FinEdge specifically — what were you responsible for?",
+      "timestamp": "11:02:30",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I worked on backend services. Python. We also did some database stuff. It was a team effort so different people handled different parts.",
+      "timestamp": "11:02:45",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Your resume mentions leading a monolith to microservices migration. Can you walk me through what that involved technically?",
+      "timestamp": "11:03:30",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I don't know all the details of that. I was involved but I mostly implemented what was designed by the senior engineers. I don't have a clear picture of the overall architecture.",
+      "timestamp": "11:03:50",
+      "phase": "EXPERIENCE_DEEP_DIVE"
+    },
+    {
+      "speaker": "AI",
+      "text": "No problem. Let's talk about your projects. Tell me about the Real-Time Analytics Dashboard.",
+      "timestamp": "11:05:15",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "It was a dashboard that showed data in real time. We used WebSockets. React on the frontend. I'm not sure exactly how the backend was set up, I mainly worked on the charts.",
+      "timestamp": "11:05:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "What was your specific contribution to the backend of that project?",
+      "timestamp": "11:06:10",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Not much on the backend side. My focus was more on the React components and making the charts display correctly.",
+      "timestamp": "11:06:25",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about the Multi-Tenant SaaS Platform.",
+      "timestamp": "11:07:15",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That was a platform for multiple clients. Each had their own data. I worked on some of the frontend parts of it.",
+      "timestamp": "11:07:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "The resume says you designed isolated PostgreSQL schemas per tenant. Can you explain that design?",
+      "timestamp": "11:08:10",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I don't know exactly how that worked. That was more on the database side which a colleague designed. I just used the APIs.",
+      "timestamp": "11:08:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about the Serverless Image Processing Pipeline.",
+      "timestamp": "11:09:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "That was AWS Lambda based. Images would get processed. I didn't build that one from scratch, I helped with testing.",
+      "timestamp": "11:09:45",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "What kind of testing did you do on that pipeline?",
+      "timestamp": "11:10:30",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Manual testing mostly, uploading images and checking if the output was correct.",
+      "timestamp": "11:10:45",
+      "phase": "PROJECTS_DISCUSSION"
+    },
+    {
+      "speaker": "AI",
+      "text": "Let's talk about your technical skills. How do you optimise slow PostgreSQL queries?",
+      "timestamp": "11:12:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I'm not very experienced with that. I know there's something called EXPLAIN you can use. I haven't done much query optimisation directly.",
+      "timestamp": "11:12:15",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "Have you ever added an index to a table? Can you explain when that helps?",
+      "timestamp": "11:13:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I know indexes make queries faster. I haven't personally added them but I understand the concept.",
+      "timestamp": "11:13:15",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How does Docker work — can you explain the concept of layers?",
+      "timestamp": "11:14:00",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Docker runs containers. I've used Docker but I don't know the details of layers very well. I just run docker-compose up and it works.",
+      "timestamp": "11:14:20",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "How do you handle secrets and environment variables in a Docker-based deployment?",
+      "timestamp": "11:15:10",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I've put them in a .env file. That's what we usually used.",
+      "timestamp": "11:15:25",
+      "phase": "SKILLS_COVERAGE"
+    },
+    {
+      "speaker": "AI",
+      "text": "The role requires owning backend architecture. Can you describe a time you designed a backend system from scratch?",
+      "timestamp": "11:17:00",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I haven't really done that independently. I've always worked within an existing architecture. I can contribute to it but designing from scratch is something I'd need to learn more about.",
+      "timestamp": "11:17:20",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Have you worked with AWS services in depth — ECS, Lambda, SQS?",
+      "timestamp": "11:18:10",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "I've heard of them and used some of them at a surface level. Not in depth.",
+      "timestamp": "11:18:25",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "How do you approach REST API design — what makes a good API?",
+      "timestamp": "11:19:10",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "It should have clear endpoints and return the right status codes. I've consumed APIs more than I've built them from scratch.",
+      "timestamp": "11:19:30",
+      "phase": "JD_ALIGNMENT"
+    },
+    {
+      "speaker": "AI",
+      "text": "Behavioral question — tell me about a challenging technical problem you solved.",
+      "timestamp": "11:21:00",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "There was a bug in the frontend that was hard to reproduce. I spent a few days debugging it and eventually found it was related to an async call timing issue. I fixed it by adding proper loading states.",
+      "timestamp": "11:21:20",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Tell me about a time you worked with a cross-functional team to deliver a project.",
+      "timestamp": "11:22:30",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "We worked in a team with designers and product managers. I would take the designs and implement them in React. We had meetings to discuss requirements. It was fairly standard team collaboration.",
+      "timestamp": "11:22:50",
+      "phase": "BEHAVIORAL"
+    },
+    {
+      "speaker": "AI",
+      "text": "Do you have any questions for me?",
+      "timestamp": "11:24:00",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "What is the salary range for this position?",
+      "timestamp": "11:24:10",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "That's a question I'd need to refer you to the HR team for. Anything else about the role itself?",
+      "timestamp": "11:24:30",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "No that's fine.",
+      "timestamp": "11:24:45",
+      "phase": "CANDIDATE_QUESTIONS"
+    },
+    {
+      "speaker": "AI",
+      "text": "Thank you Aryan. You'll hear from our team within 3 to 5 business days.",
+      "timestamp": "11:25:00",
+      "phase": "CLOSING"
+    },
+    {
+      "speaker": "Candidate",
+      "text": "Okay thanks.",
+      "timestamp": "11:25:10",
+      "phase": "CLOSING"
+    }
+  ]
+}

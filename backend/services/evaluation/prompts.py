@@ -97,20 +97,30 @@ TASK:
     prompt += f"""
 CRITICAL SCORING RULES — READ CAREFULLY AND APPLY STRICTLY:{quality_context}
 
-1. FIRST: Assess interview transcript QUALITY:
-    - Count answers with actual technical substance (not filler, "I don't know", single words, or evasion)
-    - If FEWER than 4 SUBSTANTIAL technical answers → cap ALL scores at 12-30 range
-    - If FEWER than 6 total meaningful responses → cap ALL scores at 20-40 range
-    - If answers are vague, incomplete, or the candidate says "I don't know" for most questions → score 0-15
-    - Short interviews or lack of depth → score conservatively (0-30 range)
+1. WHAT COUNTS AS A GOOD ANSWER:
+    - A strong answer is on-topic, technically correct, and specific enough to show real
+      understanding — it does NOT need to be an exhaustive walkthrough. A concise, accurate
+      answer that correctly names the right technique, tool, or reasoning (e.g. "we used
+      provisioned concurrency to fix Lambda cold starts") demonstrates real competence and
+      should score well (70+), even if brief.
+    - Reserve low scores (0-30) for answers that are actually wrong, contradict the resume,
+      show clear confusion, are evasive ("I don't know", "not sure"), or fail to address
+      what was asked.
+    - A mid-range score (40-65) fits partial understanding: correct direction but missing
+      depth, or generic/textbook phrasing without evidence of hands-on experience.
 
 2. TRANSCRIPT IS PRIMARY: Score ONLY what the candidate demonstrated in the interview
-    - Resume is background context only — do NOT infer skills if transcript doesn't show them
-    - Incomplete explanations = low scores (no credit for "we got 85% accuracy" without details)
-    - "I don't have knowledge of this" → 0-10 points for that skill area
+    - Resume is background context only — do NOT infer skills the transcript doesn't show
+    - Do not require exhaustive detail for credit — correct and specific is enough for a high score
+    - "I don't have knowledge of this" or clear evasion → 0-15 points for that skill area
 
-3. CONSISTENCY CHECK: If most answers are evasive, all scores should be consistently LOW (10-25 range)
-    - Do not give high scores in one area if overall transcript shows weak engagement
+3. SCORE EACH CATEGORY ON ITS OWN MERITS:
+    - Base each category's score on the candidate's actual answers in that area, not on
+      an overall "vibe" of the interview — a candidate can be strong in some areas and
+      weak in others; reflect that rather than flattening every category to the same score.
+    - If the interview as a whole was short or low-engagement, that is already reflected
+      in the quality note above (if present) — do not re-apply an additional independent
+      penalty for interview length or engagement here.
 
 Return ONLY valid JSON in this format:
 {{
