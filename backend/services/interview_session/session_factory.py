@@ -130,4 +130,5 @@ def create_session(resume: str, jd: str, candidate_name: str = "",
         "active_connection_id": None,
         "flags": [],
         "integrity_log": [],
+        "integrity_flags": [],
     }
