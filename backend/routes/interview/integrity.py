@@ -38,11 +38,12 @@ def api_report_violation():
     if not resume_id and not session_id:
         return jsonify({"error": "session_id or resume_id is required"}), 400
 
-    if violation_type == "tab_switch":
+    if violation_type in ("tab_switch", "grace_window_expired", "candidate_exit"):
         res_type, payload, status = process_tab_switch_violation(
             resume_id=resume_id,
             session_id=session_id,
             on_eval_trigger=_process_background_evaluation,
+            terminal_override=violation_type if violation_type != "tab_switch" else None,
         )
         return jsonify(payload), status
 

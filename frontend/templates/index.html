@@ -26,7 +26,7 @@
   <script
     src="https://unpkg.com/microsoft-cognitiveservices-speech-sdk/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js"
     onload="onSdkLoad()" onerror="loadSdkFallback()">
-  </script>
+    </script>
 
   <!-- Styles -->
   <link rel="stylesheet" href="/static/interview.css" />
@@ -84,6 +84,18 @@
   <div id="overlay">
     <div class="spinner"></div>
     <span id="overlay-msg">Connecting…</span>
+  </div>
+
+  <div id="conflict-modal" aria-hidden="true">
+    <div id="conflict-card" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+      <div id="conflict-icon" aria-hidden="true">!</div>
+      <h2 id="conflict-title">Session Already Active</h2>
+      <p id="conflict-modal-message">The interview session is currently running in another browser tab or device. Please close that window or tab first before continuing here.</p>
+      <div class="conflict-actions">
+        <button class="btn-primary" onclick="closeConflictModal(); startInterview()">Check &amp; Resume Interview</button>
+        <button class="conflict-close" onclick="closeConflictModal()">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- Reconnect / Resume Warning Toast Banner -->
@@ -164,7 +176,8 @@
           <label class="field-label" for="resume-id-input">Candidate ID</label>
           <div class="id-input-wrap">
             <input id="resume-id-input" class="id-input" type="text"
-              placeholder="e.g. Aashay_Vaidya_f6b8b2e8-3b31-4879-99a8-5d3b7248bf84" autocomplete="off" spellcheck="false" />
+              placeholder="e.g. Aashay_Vaidya_f6b8b2e8-3b31-4879-99a8-5d3b7248bf84" autocomplete="off"
+              spellcheck="false" />
             <span id="id-error-icon">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="10" />
@@ -190,11 +203,16 @@
         <h3>Interview Guidelines</h3>
         <ul class="guidelines-list">
           <li><strong>AI-Interview:</strong> This interview is conducted using an AI-powered interview platform.</li>
-          <li><strong>Check your setup:</strong> Ensure your camera and microphone are working properly before starting.</li>
-          <li><strong>Find a quiet place:</strong> Minimize background noise and distractions to ensure a smooth conversation.</li>
-          <li><strong>Speak clearly:</strong> The AI needs to hear your answers clearly to evaluate them accurately.</li>
-          <li><strong>Pacing:</strong> Allow the AI to finish its questions. You can interrupt if needed, but it's best to wait until it finishes speaking.</li>
-          <li><strong>Time management:</strong> Keep an eye on the timer at the top left. The interview will automatically conclude when time is up.</li>
+          <li><strong>Check your setup:</strong> Ensure your camera and microphone are working properly before starting.
+          </li>
+          <li><strong>Find a quiet place:</strong> Minimize background noise and distractions to ensure a smooth
+            conversation.</li>
+          <li><strong>Speak clearly:</strong> The AI needs to hear your answers clearly to evaluate them accurately.
+          </li>
+          <li><strong>Pacing:</strong> Allow the AI to finish its questions. You can interrupt if needed, but it's best
+            to wait until it finishes speaking.</li>
+          <li><strong>Time management:</strong> Keep an eye on the timer at the top left. The interview will
+            automatically conclude when time is up.</li>
         </ul>
       </div>
     </div>
@@ -233,9 +251,12 @@
   <!-- Socket.IO client for Silero VAD WebSocket -->
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
+  <!-- Tab lockdown & anti-cheating modules -->
+  <script src="/static/tab-lockdown.js"></script>
+  <script src="/static/integrity-monitor.js"></script>
+
   <!-- Main interview logic -->
   <script src="/static/interview.js"></script>
-  <script src="/static/integrity-monitor.js"></script>
 
 </body>
 

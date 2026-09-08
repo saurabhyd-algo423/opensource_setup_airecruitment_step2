@@ -1862,6 +1862,8 @@ const PHASES = [
    ════════════════════════════════════════════════════════════════════ */
 let STATE = 'idle';
 let sessionId = null;
+const CONNECTION_STORAGE_KEY = 'interview_conn_id';
+let connectionId = null;
 let clientId = null;
 let avatarSynth = null;
 let speechCfg = null;
@@ -2340,6 +2342,14 @@ function _emergencySaveSync() {
   if (!sessionId || STATE === 'idle' || _finishCalled) return;
   console.log('[Emergency] Hard close — sync beacon save');
 
+  navigator.sendBeacon('/api/sessionDisconnect',
+    new Blob(
+      [JSON.stringify({ session_id: sessionId, connection_id: getConnectionId() })],
+      { type: 'application/json' }
+    )
+  );
+  console.log('[Emergency] Disconnect beacon sent');
+
   /* Transcription via sendBeacon — small JSON, guaranteed on unload.
      Use save_reason='final' so the server deletes the old folder and
      sets final_folder_ts, keeping the folder clean and consistent. */
@@ -2447,6 +2457,7 @@ async function toggleSetupCamera() {
       $('setup-cam-btn').classList.add('active');
       $('setup-cam-btn-txt').textContent = 'Disable Camera';
       camOn = true;
+      if (typeof tabLockdown !== 'undefined') tabLockdown.requestNotifyPermission();
       updateStartButtonState();
       console.log('[Camera] ON (setup screen)');
     } catch (err) {
@@ -2499,6 +2510,7 @@ async function toggleSetupMic() {
       $('setup-mic-btn-txt').textContent = 'Disable Microphone';
       $('setup-mic-indicator').classList.add('active');
       micOn = true;
+      if (typeof tabLockdown !== 'undefined') tabLockdown.requestNotifyPermission();
       updateStartButtonState();
       console.log('[Mic] Pre-enabled in setup');
     } catch (err) {
@@ -2524,6 +2536,32 @@ function _shutSetupMic() {
    UI HELPERS
    ════════════════════════════════════════════════════════════════════ */
 const $ = id => document.getElementById(id);
+
+function getConnectionId() {
+  if (connectionId) return connectionId;
+  connectionId = sessionStorage.getItem(CONNECTION_STORAGE_KEY);
+  if (!connectionId) {
+    connectionId = crypto.randomUUID();
+    sessionStorage.setItem(CONNECTION_STORAGE_KEY, connectionId);
+  }
+  return connectionId;
+}
+
+function showConflictModal(message) {
+  const modal = $('conflict-modal');
+  if (!modal) return;
+  $('conflict-modal-message').textContent = message ||
+    'The interview session is currently running in another browser tab or device. Please close that window or tab first before continuing here.';
+  modal.classList.add('visible');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeConflictModal() {
+  const modal = $('conflict-modal');
+  if (!modal) return;
+  modal.classList.remove('visible');
+  modal.setAttribute('aria-hidden', 'true');
+}
 
 function setStatus(txt, cls = '') {
   const el = $('status-badge'); el.textContent = txt; el.className = cls;
@@ -2632,7 +2670,16 @@ function tickTimer() {
 async function pollStatus() {
   if (!sessionId) return;
   try {
-    const d = await fetch(`/api/sessionStatus?session_id=${sessionId}`).then(r => r.json());
+    const params = new URLSearchParams({
+      session_id: sessionId,
+      connection_id: getConnectionId(),
+    });
+    const response = await fetch(`/api/sessionStatus?${params}`);
+    const d = await response.json();
+    if (response.status === 409 || d.conflict === true) {
+      showConflictModal(d.error);
+      return;
+    }
     if (d.error) return;
     $('phase-name').textContent = d.phase.replace(/_/g, ' ');
     $('phase-fill').style.width = Math.min(100, ((d.phase_index + 1) / PHASES.length) * 100) + '%';
@@ -3791,6 +3838,7 @@ async function startInterview() {
   }
 
   const resumeId = ($('resume-id-input').value || '').trim();
+  const currentConnectionId = getConnectionId();
   const uuidRe = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
   $('setup-error').style.display = 'none';
@@ -3813,12 +3861,27 @@ async function startInterview() {
   $('start-btn').disabled = true;
   setStatus('Initializing…', '');
 
+  // ── Enter Fullscreen immediately within this user gesture ──
+  if (typeof tabLockdown !== 'undefined') {
+    tabLockdown.requestNotifyPermission();
+    tabLockdown.enterFullscreen().catch(err => {
+      console.warn('[Lockdown] Immediate fullscreen request:', err);
+    });
+  }
+
   try {
     showOverlay('Fetching candidate data from database…');
     const data = await fetch('/api/startInterview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resume_id: resumeId })
-    }).then(r => r.json());
+      body: JSON.stringify({ resume_id: resumeId, connection_id: currentConnectionId })
+    }).then(async response => {
+      const payload = await response.json();
+      if (response.status === 409 || payload.conflict === true) {
+        showConflictModal(payload.error);
+        throw new Error('__SESSION_CONFLICT__');
+      }
+      return payload;
+    });
 
     if (data.error) throw new Error(data.error);
     sessionId = data.session_id;
@@ -3848,6 +3911,17 @@ async function startInterview() {
 
     // ── Camera integrity monitoring (only if candidate's camera is on) ──
     if (camOn && camStream) { integrityMonitor.start(sessionId); }
+
+    // ── Tab-switch / fullscreen lockdown ──────────────────────────────────
+    // activate() requests notification permission (needs a real user-gesture
+    // context — this click propagation qualifies), then enters fullscreen and
+    // arms all event listeners (visibilitychange, blur, resize, fullscreenchange,
+    // keydown, contextmenu). The onAutoEnd callback calls finishInterview() so
+    // grace-window / cap-exceeded auto-ends go through the normal cleanup path.
+    await tabLockdown.activate(sessionId, (_reasonCode, _logMsg) => {
+      console.warn('[Lockdown] Auto-end triggered:', _reasonCode, _logMsg);
+      finishInterview();
+    });
 
     /* ── Transition: setup → interview ── */
     $('setup-screen').style.display = 'none';
@@ -3893,8 +3967,14 @@ async function startInterview() {
 
   } catch (e) {
     console.error('[startInterview]', e);
+    if (typeof tabLockdown !== 'undefined') tabLockdown.deactivate();
     const errMsg = e.message || 'Unknown error';
     updateStartButtonState();
+    if (e.message === '__SESSION_CONFLICT__') {
+      setStatus('Session already active', 'error');
+      hideOverlay();
+      return;
+    }
     setStatus('Error', 'error');
     hideOverlay();
     if ($('setup-screen').style.display !== 'none') {
@@ -3944,6 +4024,7 @@ async function finishInterview() {
   _cancelTurnGrace('finishInterview');
   _stopTokenRefresh();   // clear 8-min token refresh — interview is over
   integrityMonitor.stop();
+  tabLockdown.deactivate();  // exit fullscreen, clear all lockdown timers & listeners
 
   /* ── 2. Immediate UI cleanup — happens before any async work ─────────── */
   $('subtitle-container').innerHTML = '';
@@ -4061,8 +4142,11 @@ async function finishInterview() {
     showOverlay('Interview complete. Thank you — you may now close this tab.');
     console.log('[Finish] All background saves complete');
 
-    /* Replace the saving overlay with the dedicated exit screen */
+    /* Replace the saving overlay with the dedicated exit screen, unless lock overlay is active */
     hideOverlay();
-    $('interview-ended-screen').style.display = 'flex';
+    const lockOverlay = document.getElementById('lockOverlay');
+    if (!lockOverlay || lockOverlay.style.display !== 'flex') {
+      $('interview-ended-screen').style.display = 'flex';
+    }
   })();
 }

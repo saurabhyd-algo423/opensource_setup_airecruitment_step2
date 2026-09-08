@@ -23,12 +23,13 @@ def process_tab_switch_violation(
     resume_id: str = None,
     session_id: str = None,
     on_eval_trigger=None,
+    terminal_override: str = None,
 ):
     """
     Processes a tab switch or integrity violation reported by the client.
 
     Returns a tuple: (result_type, payload_or_error_dict, status_code)
-      - result_type: "WARNING", "CAP_EXCEEDED", "SESSION_NOT_FOUND"
+      - result_type: "WARNING", "CAP_EXCEEDED", "SESSION_NOT_FOUND", "GRACE_EXPIRED", "CANDIDATE_EXIT"
       - payload_or_error_dict: dict containing JSON response fields
       - status_code: HTTP status integer (200, 403, 404)
     """
@@ -43,6 +44,74 @@ def process_tab_switch_violation(
         }, 404
 
     now = datetime.datetime.now()
+    phase_idx = state.get("current_phase", 0)
+    phase_name = PHASES[phase_idx] if 0 <= phase_idx < len(PHASES) else "UNKNOWN"
+    elapsed_seconds = int((now - state["interview_start"]).total_seconds())
+    mins, secs = divmod(elapsed_seconds, 60)
+
+    if terminal_override == "grace_window_expired":
+        print(f"[Integrity] Sid {sid[:8]} lockdown grace window expired. Finalising session.")
+        flag_name = "HARD_STOP_LOCKDOWN_GRACE_EXPIRED"
+        reason_text = "Candidate did not return to fullscreen within the 2-minute Grace Window."
+        record_integrity_event(state, {
+            "type": "auto_end",
+            "terminal_reason": "lockdown_grace_expired",
+            "reason_text": reason_text,
+            "phase": phase_name,
+            "timestamp": now.strftime("%H:%M:%S"),
+            "elapsed_seconds": elapsed_seconds,
+            "elapsed_formatted": f"{mins:02d}:{secs:02d}",
+        })
+        state["auto_end_timestamp"] = now.strftime("%H:%M:%S")
+        state["auto_end_reason"] = reason_text
+        record_violation(
+            sid=sid,
+            state=state,
+            flag_name=flag_name,
+            save_reason="lockdown_grace_expired",
+            is_terminal=True,
+            terminal_reason="lockdown_grace_expired",
+            on_eval_trigger=on_eval_trigger,
+        )
+        return "GRACE_EXPIRED", {
+            "result_type": "GRACE_EXPIRED",
+            "error": reason_text,
+            "grace_expired": True,
+            "violation_count": state.get("tab_switch_count", 0),
+            "cap": TAB_SWITCH_CAP,
+        }, 403
+
+    if terminal_override == "candidate_exit":
+        print(f"[Integrity] Sid {sid[:8]} candidate exited from lockdown banner. Finalising session.")
+        flag_name = "CANDIDATE_EXITED_LOCKDOWN"
+        reason_text = "Candidate chose to exit the interview from the warning banner."
+        record_integrity_event(state, {
+            "type": "auto_end",
+            "terminal_reason": "candidate_exit",
+            "reason_text": reason_text,
+            "phase": phase_name,
+            "timestamp": now.strftime("%H:%M:%S"),
+            "elapsed_seconds": elapsed_seconds,
+            "elapsed_formatted": f"{mins:02d}:{secs:02d}",
+        })
+        state["auto_end_timestamp"] = now.strftime("%H:%M:%S")
+        state["auto_end_reason"] = reason_text
+        record_violation(
+            sid=sid,
+            state=state,
+            flag_name=flag_name,
+            save_reason="candidate_exit",
+            is_terminal=True,
+            terminal_reason="candidate_exit",
+            on_eval_trigger=on_eval_trigger,
+        )
+        return "CANDIDATE_EXIT", {
+            "result_type": "CANDIDATE_EXIT",
+            "error": reason_text,
+            "candidate_exit": True,
+            "violation_count": state.get("tab_switch_count", 0),
+            "cap": TAB_SWITCH_CAP,
+        }, 200
 
     # 1. Increment tab switch count
     new_count = state.get("tab_switch_count", 0) + 1
@@ -73,6 +142,19 @@ def process_tab_switch_violation(
     if new_count >= TAB_SWITCH_CAP:
         print(f"[Integrity] Sid {sid[:8]} tab switch cap reached ({new_count} >= {TAB_SWITCH_CAP}). Finalising session.")
         flag_name = "HARD_STOP_TAB_SWITCH_CAP_EXCEEDED"
+        reason_text = f"Candidate exceeded maximum allowed tab switches ({TAB_SWITCH_CAP}); session was closed and cannot be rejoined"
+        record_integrity_event(state, {
+            "type": "auto_end",
+            "terminal_reason": "tab_switch_cap_exceeded",
+            "reason_text": reason_text,
+            "phase": phase_name,
+            "timestamp": now.strftime("%H:%M:%S"),
+            "elapsed_seconds": elapsed_seconds,
+            "elapsed_formatted": f"{mins:02d}:{secs:02d}",
+        })
+        state["auto_end_timestamp"] = now.strftime("%H:%M:%S")
+        state["auto_end_reason"] = reason_text
+
         record_violation(
             sid=sid,
             state=state,

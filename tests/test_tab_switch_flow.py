@@ -174,3 +174,38 @@ def test_unified_integrity_log(client):
     assert log[2]["type"] == "reconnect"
     assert log[2]["reconnect_number"] == 1
 
+
+def test_lockdown_grace_expired_and_candidate_exit(client):
+    resume_id = "Test_Candidate_Grace_And_Exit"
+    state = create_session(resume="Resume text", jd="JD text", candidate_name="Test Candidate")
+    state["resume_id"] = resume_id
+
+    with sessions_lock:
+        interview_sessions["sid_grace_exit"] = state
+
+    # Test candidate exit
+    resp_exit = client.post("/api/reportViolation", json={
+        "session_id": "sid_grace_exit",
+        "resume_id": resume_id,
+        "violation_type": "candidate_exit",
+    })
+    assert resp_exit.status_code == 200
+    assert resp_exit.get_json()["result_type"] == "CANDIDATE_EXIT"
+    assert state["active"] is False
+    assert state["terminal_reason"] == "candidate_exit"
+    assert "CANDIDATE_EXITED_LOCKDOWN" in state["flags"]
+
+    # Re-activate to test grace window expired
+    state["active"] = True
+    resp_grace = client.post("/api/reportViolation", json={
+        "session_id": "sid_grace_exit",
+        "resume_id": resume_id,
+        "violation_type": "grace_window_expired",
+    })
+    assert resp_grace.status_code == 403
+    assert resp_grace.get_json()["result_type"] == "GRACE_EXPIRED"
+    assert state["active"] is False
+    assert state["terminal_reason"] == "lockdown_grace_expired"
+    assert "HARD_STOP_LOCKDOWN_GRACE_EXPIRED" in state["flags"]
+
+

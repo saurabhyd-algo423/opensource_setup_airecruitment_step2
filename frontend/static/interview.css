@@ -807,6 +807,55 @@ body {
   line-height: 1.5;
 }
 
+#conflict-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 12, 18, .72);
+  backdrop-filter: blur(10px);
+}
+
+#conflict-modal.visible { display: flex; }
+
+#conflict-card {
+  width: min(440px, 100%);
+  padding: 30px;
+  border: 1px solid rgba(239, 68, 68, .4);
+  border-radius: 18px;
+  background: rgba(34, 38, 58, .96);
+  color: #fff;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .45);
+  text-align: center;
+}
+
+#conflict-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 16px;
+  place-items: center;
+  border: 2px solid var(--danger);
+  border-radius: 50%;
+  color: #fecaca;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+#conflict-card h2 { margin-bottom: 10px; font-size: 1.35rem; }
+#conflict-modal-message { color: #d1d5db; font-size: .9rem; line-height: 1.55; }
+.conflict-actions { display: flex; gap: 10px; margin-top: 24px; }
+.conflict-actions button { flex: 1; min-height: 42px; }
+.conflict-close { border: 1px solid rgba(255,255,255,.25); border-radius: 8px; background: transparent; color: #fff; cursor: pointer; }
+
+@media (max-width: 480px) {
+  #conflict-card { padding: 24px 18px; }
+  .conflict-actions { flex-direction: column; }
+}
+
 /* ── Candidate ID field validation states ── */
 .id-input-wrap {
   position: relative;
@@ -980,4 +1029,4 @@ body {
 .toast-close-btn:hover {
   opacity: 1;
 }
-
+
