@@ -6,8 +6,9 @@ PHASE_ORDER imports the single source of truth from the refactored service
 package instead of the legacy monolithic interview_session module.
 """
 from collections import OrderedDict
-from datetime import datetime
-from typing import Any, Dict
+import datetime
+from datetime import datetime, timedelta
+from typing import Any, Dict, List
 
 from services.interview_session import PHASES as PHASE_ORDER
 
@@ -151,3 +152,297 @@ def count_meaningful_answers(transcript_data: Dict[str, Any]) -> int:
         meaningful_count += 1
 
     return meaningful_count
+
+
+def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Extracts, normalizes, and sorts all anti-cheating / integrity events across
+    Camera, Tab Switch, Page Refresh (Reconnect), and Auto-End into a unified narrative.
+    Clubs contiguous repeat flags (e.g. continuous 'No face detected') into single 'from – to' rows.
+    """
+    start_dt = None
+    raw_start = transcript_data.get("start_time") or transcript_data.get("interview_start")
+    if raw_start:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S.%f"):
+            try:
+                start_dt = datetime.strptime(str(raw_start), fmt)
+                break
+            except Exception:
+                continue
+
+    raw_events = list(transcript_data.get("integrity_log", []))
+
+    # Fallback: merge legacy history lists if integrity_log is empty
+    if not raw_events:
+        for tab_ev in transcript_data.get("tab_switch_history", []):
+            raw_events.append({
+                "type": "tab_switch",
+                "violation_number": tab_ev.get("violation_number", 1),
+                "timestamp": tab_ev.get("timestamp", "").split("T")[-1][:8] if "T" in tab_ev.get("timestamp", "") else tab_ev.get("timestamp", ""),
+                "elapsed_seconds": tab_ev.get("elapsed_seconds"),
+                "elapsed_formatted": tab_ev.get("elapsed_formatted"),
+                "phase": tab_ev.get("phase", "General"),
+            })
+        for rec_ev in transcript_data.get("reconnect_history", []):
+            raw_events.append({
+                "type": "reconnect",
+                "disconnect_duration_seconds": rec_ev.get("disconnect_duration_seconds", 0),
+                "timestamp": rec_ev.get("timestamp", "").split("T")[-1][:8] if "T" in rec_ev.get("timestamp", "") else rec_ev.get("timestamp", ""),
+                "elapsed_seconds": rec_ev.get("elapsed_seconds"),
+                "elapsed_formatted": rec_ev.get("elapsed_formatted"),
+                "phase": rec_ev.get("phase", "General"),
+            })
+        for cam_ev in transcript_data.get("integrity_flags", []):
+            raw_events.append({
+                "type": f"camera_{cam_ev.get('flag_type', 'unknown')}",
+                "duration_ms": cam_ev.get("duration_ms", 0),
+                "timestamp": cam_ev.get("timestamp", ""),
+                "phase": cam_ev.get("phase", "General"),
+            })
+
+    # ── 1. Parse individual events ──
+    parsed_events: List[Dict[str, Any]] = []
+    has_auto_end = False
+
+    for ev in raw_events:
+        ev_type = str(ev.get("type", "")).lower()
+        raw_ts = str(ev.get("timestamp", "")).strip()
+        time_part = raw_ts.split(" ")[-1][:8] if " " in raw_ts else raw_ts[:8]
+
+        phase_raw = ev.get("phase", "—")
+        phase_str = str(phase_raw).replace("_", " ").title() if phase_raw else "—"
+
+        elapsed_sec = ev.get("elapsed_seconds")
+        elapsed_fmt = ev.get("elapsed_formatted")
+
+        # Compute elapsed time if missing but start_dt and time_part exist
+        if elapsed_sec is None and start_dt and time_part:
+            try:
+                parsed_t = datetime.strptime(time_part[:8], "%H:%M:%S").time()
+                event_dt = datetime.combine(start_dt.date(), parsed_t)
+                if event_dt < start_dt:
+                    event_dt += timedelta(days=1)
+                elapsed_sec = max(0, int((event_dt - start_dt).total_seconds()))
+            except Exception:
+                pass
+
+        if elapsed_sec is not None and not elapsed_fmt:
+            mins, secs = divmod(int(elapsed_sec), 60)
+            elapsed_fmt = f"{mins:02d}:{secs:02d}"
+
+        # ── Map category & base flag ──
+        category = "General"
+        base_flag = ""
+        is_auto_end = False
+        clubbable = False
+
+        if "auto_end" in ev_type:
+            category = "Interview Closed"
+            is_auto_end = True
+            has_auto_end = True
+            reason_text = ev.get("reason_text") or ev.get("terminal_reason") or "Interview automatically closed by system"
+            base_flag = f"Interview automatically closed: {reason_text}"
+
+        elif "no_face" in ev_type:
+            category = "Camera"
+            base_flag = "No face detected"
+            clubbable = True
+
+        elif "gaze_away" in ev_type:
+            category = "Camera"
+            base_flag = "Sustained gaze away"
+            clubbable = True
+
+        elif "multiple_faces" in ev_type:
+            category = "Camera"
+            base_flag = "Multiple faces detected"
+            clubbable = True
+
+        elif "tab" in ev_type:
+            category = "Tab"
+            v_num = ev.get("violation_number")
+            base_flag = f"Switched away (Strike {v_num} of 3)" if v_num else "Switched away"
+
+        elif "reconnect" in ev_type:
+            category = "Page Refresh"
+            disc_sec = ev.get("disconnect_duration_seconds")
+            r_num = ev.get("reconnect_number")
+            if disc_sec:
+                base_flag = f"Candidate reconnected (Session resumed after {disc_sec:.0f}s)"
+            elif r_num:
+                base_flag = f"Candidate reconnected (Reconnection {r_num} of 2)"
+            else:
+                base_flag = "Candidate reconnected"
+
+        else:
+            category = "Integrity"
+            base_flag = ev.get("flag") or ev_type
+
+        parsed_events.append({
+            "timestamp": time_part,
+            "elapsed_seconds": elapsed_sec if elapsed_sec is not None else 99999,
+            "elapsed_formatted": elapsed_fmt,
+            "category": category,
+            "base_flag": base_flag,
+            "phase": phase_str,
+            "is_auto_end": is_auto_end,
+            "clubbable": clubbable,
+        })
+
+    # ── 2. Sort strictly by clock TIMESTAMP ──
+    def _clock_sort_key(item):
+        if item.get("is_auto_end"):
+            return (1, "99:99:99")
+        return (0, item.get("timestamp", ""))
+
+    parsed_events.sort(key=_clock_sort_key)
+
+    # ── 3. Club contiguous repeating events ──
+    clubbed_groups: List[Dict[str, Any]] = []
+
+    for ev in parsed_events:
+        if ev.get("is_auto_end"):
+            clubbed_groups.append({
+                "category": ev["category"],
+                "base_flag": ev["base_flag"],
+                "start_time": ev["timestamp"],
+                "end_time": ev["timestamp"],
+                "start_elapsed": ev["elapsed_formatted"],
+                "end_elapsed": ev["elapsed_formatted"],
+                "start_phase": ev["phase"],
+                "end_phase": ev["phase"],
+                "count": 1,
+                "is_auto_end": True,
+                "clubbable": False,
+            })
+            continue
+
+        if clubbed_groups and ev.get("clubbable"):
+            last = clubbed_groups[-1]
+            if last.get("clubbable") and last["category"] == ev["category"] and last["base_flag"] == ev["base_flag"]:
+                # Check gap between last event time and this event time (e.g. <= 60 seconds)
+                time_gap = 0
+                try:
+                    t1 = datetime.strptime(last["end_time"], "%H:%M:%S")
+                    t2 = datetime.strptime(ev["timestamp"], "%H:%M:%S")
+                    time_gap = (t2 - t1).total_seconds()
+                except Exception:
+                    time_gap = 0
+
+                if 0 <= time_gap <= 60:
+                    last["end_time"] = ev["timestamp"]
+                    last["end_elapsed"] = ev["elapsed_formatted"]
+                    last["end_phase"] = ev["phase"]
+                    last["count"] += 1
+                    continue
+
+        clubbed_groups.append({
+            "category": ev["category"],
+            "base_flag": ev["base_flag"],
+            "start_time": ev["timestamp"],
+            "end_time": ev["timestamp"],
+            "start_elapsed": ev["elapsed_formatted"],
+            "end_elapsed": ev["elapsed_formatted"],
+            "start_phase": ev["phase"],
+            "end_phase": ev["phase"],
+            "count": 1,
+            "is_auto_end": False,
+            "clubbable": ev.get("clubbable", False),
+        })
+
+    # ── 4. Format final output rows ──
+    normalized: List[Dict[str, Any]] = []
+
+    for grp in clubbed_groups:
+        start_ts = grp["start_time"]
+        end_ts = grp["end_time"]
+        start_el = grp["start_elapsed"]
+        end_el = grp["end_elapsed"]
+        base_flag = grp["base_flag"]
+        start_phase = grp["start_phase"]
+        end_phase = grp["end_phase"]
+        count = grp["count"]
+        is_auto_end = grp["is_auto_end"]
+
+        if count > 1 and start_ts != end_ts:
+            # Calculate sustained duration
+            span_sec = 0
+            try:
+                t1 = datetime.strptime(start_ts, "%H:%M:%S")
+                t2 = datetime.strptime(end_ts, "%H:%M:%S")
+                span_sec = max(0, int((t2 - t1).total_seconds()))
+            except Exception:
+                pass
+
+            m, s = divmod(span_sec, 60)
+            span_str = f"{m}m {s}s" if m else f"{s}s"
+            flag_text = f"{base_flag} (sustained {span_str})"
+
+            if start_el and end_el and start_el != end_el:
+                ts_display = f"{start_ts} – {end_ts}<br/>({start_el} – {end_el})"
+            elif start_el:
+                ts_display = f"{start_ts} – {end_ts}<br/>({start_el})"
+            else:
+                ts_display = f"{start_ts} – {end_ts}"
+
+            phase_text = f"{start_phase} → {end_phase}" if start_phase != end_phase and end_phase != "—" else start_phase
+
+        else:
+            flag_text = base_flag
+            ts_display = f"{start_ts} ({start_el})" if start_el else start_ts
+            phase_text = start_phase
+
+        normalized.append({
+            "timestamp": start_ts,
+            "timestamp_display": ts_display,
+            "category": grp["category"],
+            "flag": flag_text,
+            "phase": phase_text,
+            "is_auto_end": is_auto_end,
+        })
+
+    # ── 5. Auto-end terminal check (if not already logged) ──
+    term_reason = transcript_data.get("terminal_reason")
+    flags_list = transcript_data.get("flags", [])
+    if not has_auto_end and (term_reason or any("HARD_STOP" in f for f in flags_list)):
+        auto_reason = transcript_data.get("auto_end_reason")
+        if not auto_reason:
+            if term_reason == "tab_switch_cap_exceeded" or "HARD_STOP_TAB_SWITCH_CAP_EXCEEDED" in flags_list:
+                auto_reason = "Candidate exceeded maximum allowed tab switches (3); session was closed and cannot be rejoined"
+            elif term_reason == "grace_expired" or "HARD_STOP_GRACE_EXPIRED" in flags_list:
+                auto_reason = "Candidate lost connection and did not return in time; session was closed and cannot be rejoined"
+            elif term_reason in ("cap_exceeded", "reconnect_cap_exceeded") or "HARD_STOP_RECONNECT_CAP_EXCEEDED" in flags_list:
+                auto_reason = "Candidate reconnected more times than allowed; session was closed and cannot be rejoined"
+            else:
+                auto_reason = "Session was closed by system policy and cannot be rejoined"
+
+        auto_ts = transcript_data.get("auto_end_timestamp") or transcript_data.get("end_time") or ""
+        time_part = auto_ts.split(" ")[-1][:8] if " " in auto_ts else auto_ts[:8]
+        if not time_part:
+            time_part = datetime.now().strftime("%H:%M:%S")
+
+        auto_elapsed_fmt = None
+        if start_dt and time_part:
+            try:
+                parsed_t = datetime.strptime(time_part[:8], "%H:%M:%S").time()
+                e_dt = datetime.combine(start_dt.date(), parsed_t)
+                if e_dt < start_dt: e_dt += timedelta(days=1)
+                auto_elapsed_sec = max(0, int((e_dt - start_dt).total_seconds()))
+                mins, secs = divmod(auto_elapsed_sec, 60)
+                auto_elapsed_fmt = f"{mins:02d}:{secs:02d}"
+            except Exception:
+                pass
+
+        ts_disp = f"{time_part} ({auto_elapsed_fmt})" if auto_elapsed_fmt else time_part
+        last_phase = normalized[-1]["phase"] if normalized else "Closing"
+
+        normalized.append({
+            "timestamp": time_part,
+            "timestamp_display": ts_disp,
+            "category": "Interview Closed",
+            "flag": f"Interview automatically closed: {auto_reason}",
+            "phase": last_phase,
+            "is_auto_end": True,
+        })
+
+    return normalized

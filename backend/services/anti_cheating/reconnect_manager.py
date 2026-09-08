@@ -67,8 +67,28 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
 
     # 3. Grace Window Expiration Check
     grace_seconds = RECONNECT_GRACE_WINDOW_MINUTES * 60
+    start_time = state.get("interview_start")
+    elapsed_sec = max(0, int((now - start_time).total_seconds())) if isinstance(start_time, datetime.datetime) else None
+    mins_e, secs_e = divmod(elapsed_sec or 0, 60)
+    elapsed_fmt = f"{mins_e:02d}:{secs_e:02d}" if elapsed_sec is not None else None
+
     if elapsed_disconnect > grace_seconds:
         print(f"[Reconnect] Sid {sid[:8]} grace window expired ({elapsed_disconnect:.0f}s > {grace_seconds}s). Auto-finalising.")
+        phase_idx = state.get("current_phase", 0)
+        phase_name = PHASES[phase_idx] if 0 <= phase_idx < len(PHASES) else "UNKNOWN"
+        reason_text = "Candidate lost connection and did not return in time; session was closed and cannot be rejoined"
+        record_integrity_event(state, {
+            "type": "auto_end",
+            "terminal_reason": "grace_expired",
+            "reason_text": reason_text,
+            "phase": phase_name,
+            "timestamp": now.strftime("%H:%M:%S"),
+            "elapsed_seconds": elapsed_sec,
+            "elapsed_formatted": elapsed_fmt,
+        })
+        state["auto_end_timestamp"] = now.strftime("%H:%M:%S")
+        state["auto_end_reason"] = reason_text
+
         record_violation(
             sid=sid,
             state=state,
@@ -89,7 +109,9 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
     state["reconnect_count"] = new_rcount
     reconnect_entry = {
         "timestamp": now.isoformat(),
-        "disconnect_duration_seconds": round(elapsed_disconnect, 1)
+        "disconnect_duration_seconds": round(elapsed_disconnect, 1),
+        "elapsed_seconds": elapsed_sec,
+        "elapsed_formatted": elapsed_fmt,
     }
     state.setdefault("reconnect_history", []).append(reconnect_entry)
 
@@ -101,12 +123,27 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
         "disconnect_duration_seconds": round(elapsed_disconnect, 1),
         "phase": phase_name,
         "timestamp": now.strftime("%H:%M:%S"),
+        "elapsed_seconds": elapsed_sec,
+        "elapsed_formatted": elapsed_fmt,
     })
 
 
     # 5. Check Free Reconnect Cap (Hard Stop at 3rd reconnect)
     if new_rcount > FREE_RECONNECT_CAP:
         print(f"[Reconnect] Sid {sid[:8]} hard stop reached ({new_rcount} > {FREE_RECONNECT_CAP}). Finalising session.")
+        reason_text = "Candidate reconnected more times than allowed; session was closed and cannot be rejoined"
+        record_integrity_event(state, {
+            "type": "auto_end",
+            "terminal_reason": "cap_exceeded",
+            "reason_text": reason_text,
+            "phase": phase_name,
+            "timestamp": now.strftime("%H:%M:%S"),
+            "elapsed_seconds": elapsed_sec,
+            "elapsed_formatted": elapsed_fmt,
+        })
+        state["auto_end_timestamp"] = now.strftime("%H:%M:%S")
+        state["auto_end_reason"] = reason_text
+
         record_violation(
             sid=sid,
             state=state,

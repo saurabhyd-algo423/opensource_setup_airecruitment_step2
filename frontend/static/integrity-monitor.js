@@ -225,7 +225,19 @@ const integrityMonitor = (() => {
   //    camera at all, so it's registered once, independent of start()/stop(). ──
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && sessionId && running) {
-      _sendFlag("tab_switched_away", 0);
+      _showWarning("tab_switch");
+      fetch("/api/reportViolation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: sessionId,
+          violation_type: "tab_switch",
+        }),
+      }).then(res => {
+        if (res.status === 403) {
+          console.warn("[Integrity] Tab switch cap exceeded. Session closing.");
+        }
+      }).catch((e) => console.warn("[Integrity] tab switch report failed:", e));
     }
   });
 

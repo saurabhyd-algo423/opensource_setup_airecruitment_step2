@@ -67,10 +67,19 @@ def _process_background_evaluation(resume_id: str) -> None:
 @interview_bp.route("/api/sessionStatus")
 def api_session_status():
     sid = request.args.get("session_id", "")
+    connection_id = (request.args.get("connection_id") or "").strip() or None
     with sessions_lock:
         state = interview_sessions.get(sid)
-    if not state:
-        return jsonify({"error": "Session not found"}), 404
+        if not state:
+            return jsonify({"error": "Session not found"}), 404
+        active_connection_id = state.get("active_connection_id")
+        if (connection_id and active_connection_id
+                and connection_id != active_connection_id):
+            return jsonify({
+                "error": "This interview is already active in another browser tab or device.",
+                "conflict": True,
+            }), 409
+        state["last_active_timestamp"] = datetime.datetime.now()
     elapsed = (datetime.datetime.now() - state["interview_start"]).seconds
     return jsonify({
         "active":           state["active"],
@@ -84,6 +93,25 @@ def api_session_status():
         "projects_covered": len(state["covered_projects"]),
         "total_projects":   len(state["projects"]),
     })
+
+
+@interview_bp.route("/api/sessionDisconnect", methods=["POST"])
+def api_session_disconnect():
+    """Release the active connection when its browser tab is closing."""
+    data = request.get_json(silent=True) or {}
+    sid = (data.get("session_id") or "").strip()
+    connection_id = (data.get("connection_id") or "").strip()
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+        if not state:
+            return jsonify({"error": "Session not found"}), 404
+        if connection_id and connection_id == state.get("active_connection_id"):
+            state["last_active_timestamp"] = (
+                datetime.datetime.now() - datetime.timedelta(seconds=30)
+            )
+
+    return jsonify({"ok": True})
 
 
 @interview_bp.route("/api/saveTranscription", methods=["POST"])

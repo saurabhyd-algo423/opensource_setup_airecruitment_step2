@@ -17,6 +17,7 @@ from services.anti_cheating import (
     process_reconnect_attempt,
     find_active_session_for_candidate,
 )
+from app import app
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +27,13 @@ def clean_sessions():
     yield
     with sessions_lock:
         interview_sessions.clear()
+
+
+@pytest.fixture
+def client():
+    app.config["TESTING"] = True
+    with app.test_client() as test_client:
+        yield test_client
 
 
 def test_first_and_second_reconnect_succeed():
@@ -147,4 +155,41 @@ def test_grace_window_expired_auto_finalizes():
     assert state["active"] is False
     assert "HARD_STOP_GRACE_EXPIRED" in state["flags"]
     assert eval_triggered == [resume_id]
+
+
+def test_session_status_heartbeat_and_disconnect_release(client):
+    resume_id = "Test_Candidate_Heartbeat"
+    state = create_session(resume="Resume text", jd="JD text", candidate_name="Test Candidate")
+    state["resume_id"] = resume_id
+    state["active_connection_id"] = "conn_owner"
+    state["last_active_timestamp"] = datetime.datetime.now() - datetime.timedelta(seconds=10)
+    with sessions_lock:
+        interview_sessions["sid_lock"] = state
+
+    before_heartbeat = state["last_active_timestamp"]
+    response = client.get(
+        "/api/sessionStatus?session_id=sid_lock&connection_id=conn_owner"
+    )
+    assert response.status_code == 200
+    assert state["last_active_timestamp"] > before_heartbeat
+
+    response = client.post("/api/sessionDisconnect", json={
+        "session_id": "sid_lock",
+        "connection_id": "conn_other",
+    })
+    assert response.status_code == 200
+    assert state["last_active_timestamp"] > datetime.datetime.now() - datetime.timedelta(seconds=15)
+
+    response = client.post("/api/sessionDisconnect", json={
+        "session_id": "sid_lock",
+        "connection_id": "conn_owner",
+    })
+    assert response.status_code == 200
+    assert state["last_active_timestamp"] <= datetime.datetime.now() - datetime.timedelta(seconds=15)
+
+    result_type, _payload, status = process_reconnect_attempt(
+        resume_id, incoming_connection_id="conn_other"
+    )
+    assert result_type == "RESUMED"
+    assert status == 200
 

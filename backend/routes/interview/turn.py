@@ -36,6 +36,7 @@ def api_user_response():
         return jsonify({"error": "Session not found"}), 404
     if not state["active"]:
         return jsonify({"ai_response": "", "interview_ended": True})
+    state["last_active_timestamp"] = datetime.datetime.now()
 
     # Snapshot phase BEFORE any advance so the candidate answer is logged
     # under the phase the question was asked in (Fix 3)
@@ -172,6 +173,7 @@ def api_user_response_stream():
             f"data: {json.dumps({'type': 'done', 'interview_ended': True})}\n\n",
             content_type="text/event-stream",
         )
+    state["last_active_timestamp"] = datetime.datetime.now()
 
     # ── Bug 1 guard: reject candidate speech that arrived while TTS was still
     #    playing — this is the STT/TTS race that caused duplicate answers.

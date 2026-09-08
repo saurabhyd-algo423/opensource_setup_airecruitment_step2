@@ -21,6 +21,7 @@ from cosmos_db.evaluations import get_resume, get_jd, save_evaluation, update_re
 from services.evaluation.text_builders import transform_resume_to_text, transform_jd_to_text
 from services.evaluation.quality_checks import (
     extract_interview_duration, extract_qa_by_phase, count_meaningful_answers,
+    extract_integrity_events,
 )
 from services.evaluation.scoring.technical_scoring import evaluate_technical, get_grouped_technical_skills
 from services.evaluation.scoring.soft_skills_scoring import evaluate_soft_skills
@@ -220,9 +221,10 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
             soft_lines.append(f"{candidate_name} displays adequate interpersonal skills for the {job_role} role.")
         soft_skills_qualitative = " ".join(soft_lines)
 
-        # Extract interview duration and Q&A by phase from transcript
+        # Extract interview duration, Q&A by phase, and integrity events from transcript
         duration_info = extract_interview_duration(data)
         qa_by_phase = extract_qa_by_phase(data)
+        integrity_events = extract_integrity_events(data)
 
         tech_improvements = [s["name"] for s in technical_result if 40 <= s["score"] < 60]
         soft_improvements = [s["name"] for s in soft_skills_result if 40 <= s["score"] < 60]
@@ -266,6 +268,7 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
                 "softImprovements": soft_improvements,
                 "negativeObservations": negative_obs,
                 "qa_by_phase": qa_by_phase,
+                "integrity_events": integrity_events,
                 "pdf_blob_url": None
             }
         }

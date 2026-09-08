@@ -202,3 +202,148 @@ def _skill_table(skills, bar_w, name_w, score_w, style_name, S):
         ("LINEBELOW",     (0,0),(-1,-1), 0.3, _MID_GRAY),
     ]))
     return tbl
+
+
+# =============================================================================
+# INTEGRITY REPORT HELPERS
+# =============================================================================
+def _integrity_pill(category: str) -> Table:
+    """Renders a colored badge pill for an integrity category."""
+    cat_lower = category.lower()
+    if "camera" in cat_lower:
+        fg, bg = "#B9770E", "#FDEBD0"
+    elif "tab" in cat_lower:
+        fg, bg = "#C0392B", "#FADBD8"
+    elif "refresh" in cat_lower or "reconnect" in cat_lower:
+        fg, bg = "#6C3483", "#E8DAEF"
+    elif "closed" in cat_lower or "auto" in cat_lower or "end" in cat_lower:
+        fg, bg = "#922B21", "#FDEDEC"
+    else:
+        fg, bg = "#2C3E50", "#EAECEE"
+
+    style = ParagraphStyle(
+        f"cat_pill_{category.replace(' ', '_')}",
+        fontName="Helvetica-Bold",
+        fontSize=7.5,
+        leading=9,
+        alignment=TA_CENTER,
+    )
+    return Table(
+        [[Paragraph(f'<font color="{fg}"><b>{category}</b></font>', style)]],
+        style=[
+            ("BACKGROUND",    (0, 0), (-1, -1), colors.HexColor(bg)),
+            ("TOPPADDING",    (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 4),
+            ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
+        ],
+    )
+
+
+def _integrity_table(events: list, content_w: float, S: dict) -> Table:
+    """
+    Unified chronological table of anti-cheating / integrity events:
+      Col 0: Timestamp (Elapsed) e.g. 12:51:43 (01:15)
+      Col 1: Category pill (Camera, Tab, Page Refresh, Interview Closed)
+      Col 2: Flag / Event & Reason
+      Col 3: Interview Phase
+    """
+    col_w_ts    = content_w * 0.22
+    col_w_cat   = content_w * 0.18
+    col_w_flag  = content_w * 0.44
+    col_w_phase = content_w * 0.16
+
+    hdr_style = ParagraphStyle(
+        "int_hdr", fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=_WHITE
+    )
+    ts_style = ParagraphStyle(
+        "int_ts", fontName="Helvetica", fontSize=8, leading=11, textColor=_TEXT_DARK
+    )
+    flag_style = ParagraphStyle(
+        "int_flag", fontName="Helvetica", fontSize=8, leading=11, textColor=_TEXT_DARK
+    )
+    flag_bold_style = ParagraphStyle(
+        "int_flag_bold", fontName="Helvetica-Bold", fontSize=8, leading=11, textColor=colors.HexColor("#922B21")
+    )
+    phase_style = ParagraphStyle(
+        "int_phase", fontName="Helvetica", fontSize=8, leading=11, textColor=_TEXT_DARK
+    )
+
+    rows = [[
+        Paragraph("<b>TIMESTAMP (ELAPSED)</b>", hdr_style),
+        Paragraph("<b>CATEGORY</b>", hdr_style),
+        Paragraph("<b>FLAG / EVENT</b>", hdr_style),
+        Paragraph("<b>PHASE</b>", hdr_style),
+    ]]
+
+    table_style = [
+        ("BACKGROUND",    (0, 0), (-1, 0), colors.HexColor("#2C3E50")),
+        ("TOPPADDING",    (0, 0), (-1, 0), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+        ("LEFTPADDING",   (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING",  (0, 0), (-1, -1), 6),
+        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+        ("LINEBELOW",     (0, 0), (-1, -1), 0.3, _MID_GRAY),
+        ("BOX",           (0, 0), (-1, -1), 0.5, _MID_GRAY),
+    ]
+
+    for idx, ev in enumerate(events):
+        row_idx     = idx + 1
+        is_auto_end = ev.get("is_auto_end", False) or ev.get("category") == "Interview Closed"
+        ts_display  = ev.get("timestamp_display") or ev.get("timestamp", "")
+        cat_name    = ev.get("category", "General")
+        flag_text   = ev.get("flag", "")
+        phase_name  = ev.get("phase", "—")
+
+        f_style = flag_bold_style if is_auto_end else flag_style
+
+        rows.append([
+            Paragraph(f"<b>{ts_display}</b>" if is_auto_end else ts_display, ts_style),
+            _integrity_pill(cat_name),
+            Paragraph(flag_text, f_style),
+            Paragraph(phase_name, phase_style),
+        ])
+
+        if is_auto_end:
+            table_style.append(("BACKGROUND", (0, row_idx), (-1, row_idx), colors.HexColor("#FDEDEC")))
+            table_style.append(("LINEBEFORE", (0, row_idx), (0, row_idx), 2, colors.HexColor("#C0392B")))
+        elif idx % 2 == 1:
+            table_style.append(("BACKGROUND", (0, row_idx), (-1, row_idx), _LIGHT_GRAY))
+        else:
+            table_style.append(("BACKGROUND", (0, row_idx), (-1, row_idx), _WHITE))
+
+        table_style.append(("TOPPADDING", (0, row_idx), (-1, row_idx), 5))
+        table_style.append(("BOTTOMPADDING", (0, row_idx), (-1, row_idx), 5))
+
+    tbl = Table(rows, colWidths=[col_w_ts, col_w_cat, col_w_flag, col_w_phase])
+    tbl.setStyle(TableStyle(table_style))
+    return tbl
+
+
+def _integrity_clean_card(content_w: float, S: dict) -> Table:
+    """Card shown when 0 integrity flags occurred."""
+    style = ParagraphStyle(
+        "clean_text",
+        fontName="Helvetica",
+        fontSize=8.5,
+        leading=13,
+        textColor=colors.HexColor("#196F3D"),
+    )
+    tbl = Table(
+        [[Paragraph(
+            '<font color="#27AE60"><b>&#10003; Interview Integrity Verified:</b></font> '
+            'No camera, tab switch, or page refresh violations detected during this interview. Full compliance with anti-cheating guidelines.',
+            style
+        )]],
+        colWidths=[content_w],
+        style=[
+            ("BACKGROUND",    (0, 0), (-1, -1), colors.HexColor("#EAF9EF")),
+            ("BOX",           (0, 0), (-1, -1), 0.5, colors.HexColor("#A9DFBF")),
+            ("TOPPADDING",    (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 10),
+        ]
+    )
+    return tbl
