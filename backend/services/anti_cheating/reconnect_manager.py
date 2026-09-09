@@ -107,6 +107,7 @@ def process_reconnect_attempt(resume_id: str, incoming_connection_id: str = None
     # 4. Increment Reconnect Count
     new_rcount = state.get("reconnect_count", 0) + 1
     state["reconnect_count"] = new_rcount
+    state["final_folder_ts"] = None  # Un-finalize session upon successful resume
     reconnect_entry = {
         "timestamp": now.isoformat(),
         "disconnect_duration_seconds": round(elapsed_disconnect, 1),

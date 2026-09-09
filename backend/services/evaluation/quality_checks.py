@@ -403,14 +403,16 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
 
     # ── 5. Auto-end terminal check (if not already logged) ──
     term_reason = transcript_data.get("terminal_reason")
-    flags_list = transcript_data.get("flags", [])
-    if not has_auto_end and (term_reason or any("HARD_STOP" in f for f in flags_list)):
-        auto_reason = transcript_data.get("auto_end_reason")
+    auto_reason = transcript_data.get("auto_end_reason")
+    flags_list = [str(f) for f in transcript_data.get("flags", [])]
+    if not has_auto_end and (term_reason or auto_reason or any("HARD_STOP" in f for f in flags_list) or any("CANDIDATE_EXITED" in f for f in flags_list)):
         if not auto_reason:
             if term_reason == "tab_switch_cap_exceeded" or "HARD_STOP_TAB_SWITCH_CAP_EXCEEDED" in flags_list:
                 auto_reason = "Candidate exceeded maximum allowed tab switches (3); session was closed and cannot be rejoined"
-            elif term_reason == "grace_expired" or "HARD_STOP_GRACE_EXPIRED" in flags_list:
+            elif term_reason in ("grace_expired", "lockdown_grace_expired") or any(f in flags_list for f in ("HARD_STOP_GRACE_EXPIRED", "HARD_STOP_LOCKDOWN_GRACE_EXPIRED")):
                 auto_reason = "Candidate lost connection and did not return in time; session was closed and cannot be rejoined"
+            elif term_reason == "candidate_exit" or "CANDIDATE_EXITED_LOCKDOWN" in flags_list:
+                auto_reason = "Candidate chose to exit the interview early; session was closed"
             elif term_reason in ("cap_exceeded", "reconnect_cap_exceeded") or "HARD_STOP_RECONNECT_CAP_EXCEEDED" in flags_list:
                 auto_reason = "Candidate reconnected more times than allowed; session was closed and cannot be rejoined"
             else:

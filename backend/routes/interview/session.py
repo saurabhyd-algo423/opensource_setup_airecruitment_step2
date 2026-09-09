@@ -42,6 +42,26 @@ def _process_background_evaluation(resume_id: str) -> None:
             print(f"[Eval] No transcript found in Blob for {resume_id}")
             return
 
+        # Ensure latest in-memory anti-cheating events & flags are merged
+        with sessions_lock:
+            for sid, s in interview_sessions.items():
+                if s.get("resume_id") == resume_id:
+                    mem_log = s.get("integrity_log", [])
+                    blob_log = transcript_data.get("integrity_log", [])
+                    if len(mem_log) >= len(blob_log):
+                        transcript_data["integrity_log"] = list(mem_log)
+                    if s.get("flags"):
+                        for f in s.get("flags", []):
+                            if f not in transcript_data.setdefault("flags", []):
+                                transcript_data["flags"].append(f)
+                    if s.get("terminal_reason") and not transcript_data.get("terminal_reason"):
+                        transcript_data["terminal_reason"] = s.get("terminal_reason")
+                    if s.get("auto_end_reason") and not transcript_data.get("auto_end_reason"):
+                        transcript_data["auto_end_reason"] = s.get("auto_end_reason")
+                    if s.get("auto_end_timestamp") and not transcript_data.get("auto_end_timestamp"):
+                        transcript_data["auto_end_timestamp"] = s.get("auto_end_timestamp")
+                    break
+
         with tempfile.NamedTemporaryFile(
                 delete=False, suffix=".json", mode="w", encoding="utf-8") as tf:
             json.dump(transcript_data, tf)

@@ -347,3 +347,33 @@ def _integrity_clean_card(content_w: float, S: dict) -> Table:
         ]
     )
     return tbl
+
+
+def _integrity_terminal_card(event: dict, content_w: float, S: dict) -> Table:
+    """Prominent card shown when the interview was terminated by integrity policy enforcement."""
+    style = ParagraphStyle(
+        "term_note",
+        fontName="Helvetica",
+        fontSize=8.5,
+        leading=13,
+        textColor=colors.HexColor("#922B21"),
+    )
+    flag_text = event.get("flag", "Interview automatically closed by system policy.")
+    ts = event.get("timestamp_display") or event.get("timestamp", "")
+    return Table(
+        [[Paragraph(
+            f'<font color="#C0392B"><b>&#9888; Integrity Note — Session Terminated Early:</b></font> '
+            f'{flag_text} at {ts}. Candidate could not rejoin.',
+            style
+        )]],
+        colWidths=[content_w],
+        style=[
+            ("BACKGROUND",    (0, 0), (-1, -1), colors.HexColor("#FDEDEC")),
+            ("BOX",           (0, 0), (-1, -1), 0.75, colors.HexColor("#E6B0AA")),
+            ("TOPPADDING",    (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 10),
+        ]
+    )
+

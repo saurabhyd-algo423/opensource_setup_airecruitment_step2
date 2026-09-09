@@ -97,7 +97,19 @@ def auto_save_session(sid: str, state: dict, save_reason: str = "background") ->
 
     resume_id = state.get("resume_id", "unknown")
 
-    if save_reason == "final":
+    is_final_save = (
+        save_reason in (
+            "final",
+            "grace_expired",
+            "tab_switch_cap_exceeded",
+            "lockdown_grace_expired",
+            "candidate_exit",
+            "reconnect_cap_exceeded",
+        )
+        or state.get("terminal_reason") is not None
+    )
+
+    if is_final_save:
         # Delete ALL existing blobs in the candidate folder first.
         # This wipes old background-checkpoint transcription files and any
         # stale recordings so the folder is clean before the definitive
@@ -115,7 +127,7 @@ def auto_save_session(sid: str, state: dict, save_reason: str = "background") ->
         state["transcription_blob_name"] = new_blob
         state["final_folder_ts"]         = fresh_ts
         fixed_blob_name = new_blob
-        print(f"[AutoSave] Final save — new path: {new_blob}")
+        print(f"[AutoSave] Final/Terminal save ({save_reason}) — new path: {new_blob}")
     else:
         # Skip background saves if the session is already finalized
         if state.get("final_folder_ts"):

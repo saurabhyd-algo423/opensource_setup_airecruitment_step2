@@ -18,7 +18,7 @@ from services.evaluation.report.helper import (
     _DARK_NAVY, _ACCENT_BLUE, _SUCCESS, _WARNING, _DANGER, _NEUTRAL,
     _LIGHT_GRAY, _MID_GRAY, _TEXT_DARK, _WHITE,
     _SectionHeader, _pdf_styles, _score_card, _duration_card, _swi_block, _skill_table,
-    _integrity_table, _integrity_clean_card,
+    _integrity_table, _integrity_clean_card, _integrity_terminal_card,
 )
 
 logger = logging.getLogger(__name__)
@@ -193,6 +193,11 @@ def build_pdf(data: dict, output_path: str) -> str:
     story.append(_SectionHeader("Interview Integrity Flags", CONTENT_W, bg=colors.HexColor("#2C3E50")))
     story.append(Spacer(1, 6))
     if integrity_events:
+        # Show prominent terminal card if any event is an auto-end
+        terminal_event = next((e for e in integrity_events if e.get("is_auto_end")), None)
+        if terminal_event:
+            story.append(_integrity_terminal_card(terminal_event, CONTENT_W, S))
+            story.append(Spacer(1, 6))
         story.append(_integrity_table(integrity_events, CONTENT_W, S))
     else:
         story.append(_integrity_clean_card(CONTENT_W, S))
