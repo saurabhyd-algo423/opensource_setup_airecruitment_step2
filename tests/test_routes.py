@@ -8,6 +8,9 @@ Cosmos DB and would be slow/flaky without real credentials.
 import uuid
 
 import app as app_module
+from config import interview_sessions, sessions_lock
+from services.interview_session.session_factory import create_session
+from routes.interview import session as session_routes
 
 
 def _client():
@@ -74,3 +77,35 @@ def test_session_status_404_for_unknown_session():
 def test_favicon_returns_no_content():
     resp = _client().get("/favicon.ico")
     assert resp.status_code == 204
+
+
+def test_finalize_interview_starts_evaluation_only_once(monkeypatch):
+    state = create_session("Resume text", "JD text", "Test Candidate")
+    state["resume_id"] = "resume-once"
+    with sessions_lock:
+        interview_sessions.clear()
+        interview_sessions["sid-once"] = state
+
+    started = []
+
+    class FakeThread:
+        def __init__(self, **kwargs):
+            started.append(kwargs)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(session_routes.threading, "Thread", FakeThread)
+    client = _client()
+
+    first = client.post("/api/finalizeInterview", json={"session_id": "sid-once"})
+    second = client.post("/api/finalizeInterview", json={"session_id": "sid-once"})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.get_json()["message"] == "Evaluation started in background"
+    assert second.get_json()["message"] == "Evaluation already started"
+    assert len(started) == 1
+
+    with sessions_lock:
+        interview_sessions.clear()

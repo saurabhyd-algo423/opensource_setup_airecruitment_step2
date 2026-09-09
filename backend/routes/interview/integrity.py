@@ -13,7 +13,7 @@ from services.anti_cheating import (
     process_tab_switch_violation,
     record_integrity_flag,
 )
-from .session import _process_background_evaluation
+from .session import start_background_evaluation
 from . import interview_bp
 
 
@@ -42,7 +42,7 @@ def api_report_violation():
         res_type, payload, status = process_tab_switch_violation(
             resume_id=resume_id,
             session_id=session_id,
-            on_eval_trigger=_process_background_evaluation,
+            on_eval_trigger=start_background_evaluation,
             terminal_override=violation_type if violation_type != "tab_switch" else None,
         )
         return jsonify(payload), status

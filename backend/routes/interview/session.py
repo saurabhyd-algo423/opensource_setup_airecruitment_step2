@@ -84,6 +84,28 @@ def _process_background_evaluation(resume_id: str) -> None:
         print(f"[Eval] Critical background error: {e}")
 
 
+def start_background_evaluation(resume_id: str) -> bool:
+    """Start evaluation once for the in-memory interview session."""
+    with sessions_lock:
+        matching_states = [
+            state for state in interview_sessions.values()
+            if state.get("resume_id") == resume_id
+        ]
+        if not matching_states:
+            return False
+
+        if any(state.get("evaluation_started") for state in matching_states):
+            return False
+
+        for state in matching_states:
+            state["evaluation_started"] = True
+
+    threading.Thread(
+        target=_process_background_evaluation, args=(resume_id,), daemon=True
+    ).start()
+    return True
+
+
 @interview_bp.route("/api/sessionStatus")
 def api_session_status():
     sid = request.args.get("session_id", "")
@@ -232,10 +254,14 @@ def api_finalize_interview():
             return jsonify({"error": "Session not found"}), 404
         resume_id = state.get("resume_id")
 
-    threading.Thread(
-        target=_process_background_evaluation, args=(resume_id,), daemon=True
-    ).start()
-    return jsonify({"ok": True, "message": "Evaluation started in background"})
+    started = start_background_evaluation(resume_id)
+    return jsonify({
+        "ok": True,
+        "message": (
+            "Evaluation started in background"
+            if started else "Evaluation already started"
+        ),
+    })
 
 
 @interview_bp.route("/api/notifications", methods=["GET", "OPTIONS"])

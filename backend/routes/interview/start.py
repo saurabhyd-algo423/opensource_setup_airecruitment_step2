@@ -22,7 +22,7 @@ from services.interview_session import (
     auto_save_session,
 )
 from services.anti_cheating import process_reconnect_attempt
-from .session import _process_background_evaluation
+from .session import start_background_evaluation
 
 from . import interview_bp
 
@@ -100,7 +100,7 @@ def api_start_interview():
     res_type, res_payload, status_code = process_reconnect_attempt(
         resume_id,
         incoming_connection_id=connection_id,
-        on_eval_trigger=_process_background_evaluation,
+        on_eval_trigger=start_background_evaluation,
     )
 
     if res_type != "NEW":

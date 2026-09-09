@@ -62,7 +62,7 @@ def save_notification(evaluation_dict: dict) -> bool:
 
         expires_at = datetime.now(timezone.utc) + timedelta(hours=72)
         doc = {
-            "id":          str(uuid.uuid4()),
+            "id":          resume_id or str(uuid.uuid4()),
             "type":        "interview_completed",
             "resume_id":   resume_id,
             "candidate":   name,
