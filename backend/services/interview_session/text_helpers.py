@@ -113,6 +113,27 @@ def is_repeat_request(text: str) -> bool:
     return _contains_any(_normalize_text(text), _REPEAT_PHRASES)
 
 
+_END_INTERVIEW_PHRASES = [
+    "end interview",
+    "end the interview",
+    "stop interview",
+    "stop the interview",
+    "finish interview",
+    "finish the interview",
+    "i am done",
+    "i'm done",
+    "i am finished",
+    "i'm finished",
+    "end the session",
+    "finish the session",
+]
+
+
+def is_end_interview_request(text: str) -> bool:
+    """Return True when the candidate explicitly asks to end the interview."""
+    return _contains_any(_normalize_text(text), _END_INTERVIEW_PHRASES)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # ANSWER EVALUATION — pure Python, zero latency, no extra API call
 # ══════════════════════════════════════════════════════════════════════════════

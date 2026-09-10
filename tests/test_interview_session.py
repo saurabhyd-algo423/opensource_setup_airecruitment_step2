@@ -32,6 +32,12 @@ def test_is_repeat_request():
     assert not isess.is_repeat_request("I built a REST API using Flask")
 
 
+def test_is_end_interview_request():
+    assert isess.is_end_interview_request("Please end the interview")
+    assert isess.is_end_interview_request("I am done")
+    assert not isess.is_end_interview_request("I am ready to continue")
+
+
 # ── answer-quality pure check ───────────────────────────────────────────────
 
 def test_evaluate_candidate_answer_too_long():

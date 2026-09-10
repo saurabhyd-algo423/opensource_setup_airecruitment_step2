@@ -1,0 +1,69 @@
+/**
+ * interviewApi.js — one function per backend endpoint this app calls.
+ * Backend contracts are unchanged (routes_avatar.py / routes_interview.py);
+ * this module only centralizes the fetch calls that used to be scattered
+ * across interview.js.
+ */
+
+async function getJson(url, opts) {
+  const res = await fetch(url, opts);
+  return res.json();
+}
+
+function postJson(url, body) {
+  return getJson(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export const interviewApi = {
+  getConfig: () => getJson('/api/config'),
+
+  getSpeechToken: (force = false) =>
+    getJson(force ? '/api/getSpeechToken?force=1' : '/api/getSpeechToken'),
+
+  getIceToken: () => getJson('/api/getIceToken'),
+
+  connectAvatar: (body) => postJson('/api/connectAvatar', body),
+
+  releaseClient: (client_id) =>
+    postJson('/api/releaseClient', { client_id }).catch(() => {}),
+
+  startInterview: (resume_id) => postJson('/api/startInterview', { resume_id }),
+
+  semanticVad: (text, is_final = true) =>
+    postJson('/api/semanticVad', { text, is_final }),
+
+  analyzeCandidate: (session_id, partial_text) =>
+    postJson('/api/analyzeCandidate', { session_id, partial_text }),
+
+  notifyInterrupt: (payload) =>
+    postJson('/api/notifyInterrupt', payload).catch(() => {}),
+
+  sessionStatus: (session_id) =>
+    getJson(`/api/sessionStatus?session_id=${session_id}`),
+
+  saveTranscription: (session_id, save_reason) =>
+    postJson('/api/saveTranscription', { session_id, save_reason }),
+
+  saveTranscriptionBeacon: (session_id, save_reason) =>
+    navigator.sendBeacon(
+      '/api/saveTranscription',
+      new Blob([JSON.stringify({ session_id, save_reason })], { type: 'application/json' })
+    ),
+
+  uploadRecording: (formData, keepalive = false) =>
+    fetch('/api/uploadRecording', { method: 'POST', body: formData, keepalive }),
+
+  finalizeInterview: (session_id) => postJson('/api/finalizeInterview', { session_id }),
+
+  /** Raw streaming POST — caller reads response.body via a ReadableStream reader. */
+  postStream: (url, body) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+};

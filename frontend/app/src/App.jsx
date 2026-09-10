@@ -1,0 +1,43 @@
+import { useInterviewEngine } from './hooks/useInterviewEngine';
+import AvatarPanel from './components/AvatarPanel';
+import CandidatePipVideo from './components/CandidatePipVideo';
+import RecordingBadge from './components/RecordingBadge';
+import RecordingCanvas from './components/RecordingCanvas';
+import TopBar from './components/TopBar';
+import Timer from './components/Timer';
+import PhaseProgressBar from './components/PhaseProgressBar';
+import MicStatusPill from './components/MicStatusPill';
+import LoadingOverlay from './components/LoadingOverlay';
+import SubtitleDisplay from './components/SubtitleDisplay';
+import EndInterviewButton from './components/EndInterviewButton';
+import SetupScreen from './components/SetupScreen';
+import InterviewEndedScreen from './components/InterviewEndedScreen';
+
+// App.jsx — root component. Wires useInterviewEngine's snapshot/refs/actions
+// into every UI piece; holds no state or logic of its own.
+//
+// The original page kept every element always mounted and toggled
+// visibility via style.display — this mirrors that structure so the
+// ported engine (InterviewEngine) drives the same always-present DOM.
+export default function App() {
+  const { snapshot, refs, actions } = useInterviewEngine();
+
+  return (
+    <>
+      <AvatarPanel snapshot={snapshot} avatarVideoRef={refs.avatarVideoRef} />
+      <CandidatePipVideo snapshot={snapshot} camVideoRef={refs.camVideoRef} />
+      <RecordingBadge snapshot={snapshot} />
+      <RecordingCanvas recCanvasRef={refs.recCanvasRef} />
+      <TopBar snapshot={snapshot} />
+      <Timer snapshot={snapshot} />
+      <PhaseProgressBar snapshot={snapshot} />
+      <MicStatusPill snapshot={snapshot} />
+      <LoadingOverlay snapshot={snapshot} />
+      <SubtitleDisplay snapshot={snapshot} />
+      <EndInterviewButton snapshot={snapshot} onClick={actions.endInterview} />
+
+      <SetupScreen snapshot={snapshot} refs={refs} actions={actions} />
+      <InterviewEndedScreen snapshot={snapshot} />
+    </>
+  );
+}

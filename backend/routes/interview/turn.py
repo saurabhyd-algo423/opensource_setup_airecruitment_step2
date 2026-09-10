@@ -12,6 +12,7 @@ from services.interview_session import (
     is_role_confirmation_no,
     has_role_confusion,
     is_repeat_request,
+    is_end_interview_request,
     evaluate_candidate_answer,
     get_ai_response,
     stream_gpt_sentences,
@@ -22,6 +23,21 @@ from services.interview_session import (
 )
 
 from . import interview_bp
+
+
+def _end_interview_now(state: dict, sid: str) -> str:
+    farewell = ("Thank you so much for your time today. It was a real pleasure. "
+                "We will be in touch about next steps. Have a wonderful day!")
+    state["active"] = False
+    state["transcription"].append({
+        "speaker": "AI",
+        "text": farewell,
+        "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
+        "phase": PHASES[state["current_phase"]],
+        "note": "interview_ended",
+    })
+    save_turn_async(sid, state)
+    return farewell
 
 
 @interview_bp.route("/api/userResponse", methods=["POST"])
@@ -47,6 +63,10 @@ def api_user_response():
         "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
         "phase":     candidate_phase_label,
     })
+
+    if is_end_interview_request(text):
+        farewell = _end_interview_now(state, sid)
+        return jsonify({"ai_response": farewell, "interview_ended": True})
 
     # ── Role confirmation (ROLE_CONFIRMATION phase) ───────────────────────────
     if PHASES[state["current_phase"]] == "ROLE_CONFIRMATION":
@@ -116,14 +136,6 @@ def api_user_response():
             })
             save_turn_async(sid, state)
             return jsonify({"ai_response": repeat_response, "interview_ended": False})
-
-    # ── Explicit end-interview command ────────────────────────────────────────
-    if any(p in text.lower() for p in ["end interview", "stop interview", "finish interview"]):
-        farewell = ("Thank you so much for your time today. It was a real pleasure. "
-                    "We will be in touch about next steps. Have a wonderful day!")
-        state["active"] = False
-        save_turn_async(sid, state)
-        return jsonify({"ai_response": farewell, "interview_ended": True})
 
     # ── Answer evaluation (Idea 3 — pure Python, zero latency) ─────────────
     answer_quality = evaluate_candidate_answer(text)
@@ -205,6 +217,14 @@ def api_user_response_stream():
         "phase":     candidate_phase_label,
     })
 
+    if is_end_interview_request(text):
+        farewell = _end_interview_now(state, sid)
+
+        def _farewell_stream():
+            yield f"data: {json.dumps({'type': 'sentence', 'text': farewell})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'interview_ended': True})}\n\n"
+        return Response(_farewell_stream(), content_type="text/event-stream")
+
     # ── Repeat-question request (SSE) ────────────────────────────────────────
     if is_repeat_request(text):
         last_q = ""
@@ -227,24 +247,6 @@ def api_user_response_stream():
                 yield f"data: {json.dumps({'type': 'sentence', 'text': repeat_response})}\n\n"
                 yield f"data: {json.dumps({'type': 'done', 'interview_ended': False})}\n\n"
             return Response(_repeat_stream(), content_type="text/event-stream")
-
-    # Explicit end-interview shortcut
-    if any(p in text.lower() for p in ["end interview", "stop interview", "finish interview"]):
-        farewell = ("Thank you so much for your time today. It was a real pleasure. "
-                    "We will be in touch about next steps. Have a wonderful day!")
-        state["active"] = False
-        state["transcription"].append({
-            "speaker":   "AI",
-            "text":      farewell,
-            "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
-            "phase":     PHASES[state["current_phase"]],
-        })
-        save_turn_async(sid, state)
-
-        def _farewell_stream():
-            yield f"data: {json.dumps({'type': 'sentence', 'text': farewell})}\n\n"
-            yield f"data: {json.dumps({'type': 'done', 'interview_ended': True})}\n\n"
-        return Response(_farewell_stream(), content_type="text/event-stream")
 
     # ── Answer evaluation (Idea 3 — pure Python, zero latency) ─────────────
     answer_quality = evaluate_candidate_answer(text)
