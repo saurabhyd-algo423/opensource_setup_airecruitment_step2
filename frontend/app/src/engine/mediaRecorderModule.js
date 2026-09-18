@@ -266,6 +266,9 @@ export function attachMediaRecorderModule(engine) {
     if (!engine.sessionId || engine.STATE === 'idle' || engine._finishCalled) return;
     console.log('[Emergency] Hard close — sync beacon save');
 
+    engine.api.disconnectBeacon(engine.sessionId, engine._getConnectionId());
+    console.log('[Emergency] Disconnect beacon sent');
+
     engine.api.saveTranscriptionBeacon(engine.sessionId, 'final');
     console.log('[Emergency] Transcription beacon sent');
 

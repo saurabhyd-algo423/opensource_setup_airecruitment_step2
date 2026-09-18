@@ -29,6 +29,14 @@ export const SILENCE_TIER1_MS = 10000; // ms of accumulated silence → tier 1 r
 export const SILENCE_TIER2_MS = 20000; // ms cumulative silence → tier 2 move on
 export const SW_POLL_MS = 300;         // silence watch polling interval
 
+/* ── Camera Integrity Monitor (MediaPipe Face Landmarker) ── */
+export const INTEGRITY_DETECT_INTERVAL_MS = 500;    // how often we run detection (2 fps is enough)
+export const INTEGRITY_NO_FACE_MS = 5000;           // sustained no-face before flagging
+export const INTEGRITY_MULTI_FACE_MS = 2000;        // multiple faces is higher-confidence, shorter threshold
+export const INTEGRITY_AWAY_YAW_DEG = 28;           // head-turn angle considered "looking away"
+export const INTEGRITY_AWAY_MS = 8000;              // sustained away-gaze before flagging
+export const INTEGRITY_WARN_COOLDOWN_MS = 30000;    // don't re-warn for the same issue within this window
+
 /* ── Token refresh — Azure tokens expire in 10 min; we refresh every 9 min ── */
 export const TOKEN_REFRESH_MS = 9 * 60 * 1000;
 

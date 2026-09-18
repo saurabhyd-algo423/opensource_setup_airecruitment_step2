@@ -6,6 +6,12 @@ import { attachAudioPipeline } from './audioPipeline.js';
 import { attachMediaRecorderModule } from './mediaRecorderModule.js';
 import { attachSilenceWatch } from './silenceWatch.js';
 import { attachSseStream } from './sseStream.js';
+import { attachIntegrityMonitor } from './integrityMonitor.js';
+import { attachTabLockdown } from './tabLockdown.js';
+
+const CONNECTION_STORAGE_KEY = 'interview_conn_id';
+export const RESUME_ID_STORAGE_KEY = 'interview_resume_id';
+export const SESSION_ID_STORAGE_KEY = 'interview_session_id';
 
 /**
  * InterviewEngine — a faithful, mostly line-by-line port of the live vanilla-JS
@@ -47,6 +53,12 @@ export class InterviewEngine {
       camOn: false, micOn: false,
       setupCamBtnActive: false, setupMicBtnActive: false, setupMicIndicatorActive: false,
       idError: '', setupError: '',
+      integrityWarningVisible: false, integrityWarningText: '',
+      lockdownToastVisible: false, lockdownToastTitle: '', lockdownToastBody: '',
+      lockdownToastTimerText: '2:00', lockdownToastBarPct: 100,
+      lockdownOverlayVisible: false, lockdownOverlayTitle: '', lockdownOverlayMsg: '',
+      conflictModalVisible: false, conflictModalMessage: '',
+      reconnectToastVisible: false, reconnectToastMessage: '', reconnectToastType: 'info',
     };
 
     // ════════════════════════════════════════════════════════════
@@ -54,6 +66,8 @@ export class InterviewEngine {
     // ════════════════════════════════════════════════════════════
     this.STATE = 'idle';
     this.sessionId = null;
+    this.connectionId = null;   // per-tab identity for the single-device lock (sessionStorage-backed)
+    this._reconnectToastTimer = null;
     this.clientId = null;
     this.avatarSynth = null;
     this.speechCfg = null;
@@ -135,6 +149,8 @@ export class InterviewEngine {
       attachMediaRecorderModule(this),
       attachSilenceWatch(this),
       attachSseStream(this),
+      attachIntegrityMonitor(this),
+      attachTabLockdown(this),
     );
 
     // ── kick off the two fire-and-forget requests the original page did at script load ──
@@ -185,6 +201,46 @@ export class InterviewEngine {
   showIdError(msg) { this.setSnapshot({ idError: msg }); }
   clearIdError() { this.setSnapshot({ idError: '' }); }
 
+  /* ── Single-device lock: per-tab connection identity ── */
+  _getConnectionId() {
+    if (this.connectionId) return this.connectionId;
+    this.connectionId = sessionStorage.getItem(CONNECTION_STORAGE_KEY);
+    if (!this.connectionId) {
+      this.connectionId = crypto.randomUUID();
+      sessionStorage.setItem(CONNECTION_STORAGE_KEY, this.connectionId);
+    }
+    return this.connectionId;
+  }
+
+  showConflictModal(message) {
+    this.setSnapshot({
+      conflictModalVisible: true,
+      conflictModalMessage: message ||
+        'The interview session is currently running in another browser tab or device. Please close that window or tab first before continuing here.',
+    });
+    this._lockdownExitFullscreen();
+  }
+
+  closeConflictModal() { this.setSnapshot({ conflictModalVisible: false }); }
+
+  /** "Check & Resume Interview" button on the conflict modal — re-attempts
+   * with the same candidate ID that triggered the conflict. */
+  retryStartInterviewFromConflict() {
+    this.closeConflictModal();
+    return this.startInterview(this._lastResumeId || '');
+  }
+
+  /* ── Reconnect / resumption alert banner ── */
+  showReconnectToast(msg, type = 'info') {
+    if (this._reconnectToastTimer) { clearTimeout(this._reconnectToastTimer); this._reconnectToastTimer = null; }
+    this.setSnapshot({ reconnectToastVisible: true, reconnectToastMessage: msg, reconnectToastType: type });
+    if (type !== 'hard-stop') {
+      this._reconnectToastTimer = setTimeout(() => this.dismissReconnectToast(), 12000);
+    }
+  }
+
+  dismissReconnectToast() { this.setSnapshot({ reconnectToastVisible: false }); }
+
   showMicPill(dotCls, partialText) {
     if (dotCls === 'listening') {
       this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'Listening — speak anytime', micPartial: partialText || '' });
@@ -208,7 +264,12 @@ export class InterviewEngine {
   async pollStatus() {
     if (!this.sessionId) return;
     try {
-      const d = await this.api.sessionStatus(this.sessionId);
+      const { status, data: d } = await this.api.sessionStatus(this.sessionId, this._getConnectionId());
+      if (status === 409 || d.conflict === true) {
+        this.showConflictModal(d.error);
+        if (this.pollIv) { clearInterval(this.pollIv); this.pollIv = null; }
+        return;
+      }
       if (d.error) return;
       this.setSnapshot({
         phaseName: d.phase.replace(/_/g, ' '),
@@ -222,16 +283,8 @@ export class InterviewEngine {
      START INTERVIEW  (ported from interview.js:3686-3791)
      ════════════════════════════════════════════════════════════════════ */
   async startInterview(resumeId) {
-    for (let i = 0; i < 50; i++) {
-      if (typeof window.SpeechSDK !== 'undefined') break;
-      await new Promise(r => setTimeout(r, 100));
-    }
-    if (typeof window.SpeechSDK === 'undefined') {
-      alert('Azure Speech SDK has not loaded.\nDisable ad-blocker and refresh.');
-      return;
-    }
-
     const id = (resumeId || '').trim();
+    this._lastResumeId = id;   // so the conflict modal's retry button can re-attempt with the same ID
     const uuidRe = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
     this.setSnapshot({ setupError: '' });
@@ -247,14 +300,47 @@ export class InterviewEngine {
       return;
     }
 
+    /* Must fire synchronously, in the same tick as the click, or the browser's
+       transient user-activation window can lapse before we get to it — the
+       SpeechSDK wait and startInterview API call below are both awaited and
+       vary in duration, so requesting fullscreen after them succeeds or fails
+       unpredictably depending on network/load timing. */
+    this._lockdownEnterFullscreen().catch(err => {
+      console.warn('[Lockdown] Fullscreen request on click:', err);
+    });
+
+    for (let i = 0; i < 50; i++) {
+      if (typeof window.SpeechSDK !== 'undefined') break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    if (typeof window.SpeechSDK === 'undefined') {
+      alert('Azure Speech SDK has not loaded.\nDisable ad-blocker and refresh.');
+      return;
+    }
+
     this.setStatus('Initializing…', '');
+
+    const currentConnectionId = this._getConnectionId();
 
     try {
       this.showOverlay('Fetching candidate data from database…');
-      const data = await this.api.startInterview(id);
+      const { status, data } = await this.api.startInterview(id, currentConnectionId);
+
+      if (status === 409 || data.conflict === true) {
+        this.showConflictModal(data.error);
+        throw new Error('__SESSION_CONFLICT__');
+      }
 
       if (data.error) throw new Error(data.error);
       this.sessionId = data.session_id;
+
+      sessionStorage.setItem(RESUME_ID_STORAGE_KEY, id);
+      sessionStorage.setItem(SESSION_ID_STORAGE_KEY, this.sessionId);
+
+      this._lockdownRequestNotifyPermission();
+      await this._lockdownEnterFullscreen().catch(err => {
+        console.warn('[Lockdown] Fullscreen request after confirmed start:', err);
+      });
 
       // Avatar config comes from Cosmos DB resume metadata with lowercase keys:
       // { avatar_character, avatar_style, tts_voice }
@@ -291,7 +377,17 @@ export class InterviewEngine {
       if (this.camOn && this.camStream) {
         if (this.refs.camVideo?.current) this.refs.camVideo.current.srcObject = this.camStream;
         this._activatePIP();
+        this._startIntegrityMonitor();
       }
+
+      // ── Tab-switch / fullscreen lockdown ──────────────────────────────
+      // Requests fullscreen again if the immediate attempt above didn't take,
+      // then arms every listener. onAutoEnd routes grace-window / cap-exceeded
+      // auto-ends through the normal finishInterview() cleanup path.
+      await this._lockdownActivate(this.sessionId, (reasonCode, logMsg) => {
+        console.warn('[Lockdown] Auto-end triggered:', reasonCode, logMsg);
+        this.finishInterview();
+      });
 
       this.hideOverlay();
 
@@ -300,7 +396,22 @@ export class InterviewEngine {
          try to tap them. Without this, srcObject may have no audio tracks yet. */
       setTimeout(() => this.startRecording(), 1500);
 
-      this.startEpoch = Date.now();
+      /* ── Session resumption handling ── */
+      if (data.is_resumed) {
+        console.log('[Resume] Session resumed successfully:', data);
+        if (typeof data.current_phase === 'number' && PHASES[data.current_phase]) {
+          this.setSnapshot({
+            phaseName: PHASES[data.current_phase].replace(/_/g, ' '),
+            phasePct: Math.min(100, ((data.current_phase + 1) / PHASES.length) * 100),
+          });
+        }
+        if (data.reconnect_warning) {
+          const toastType = (data.reconnect_count >= 2) ? 'flagged' : 'info';
+          this.showReconnectToast(data.reconnect_warning, toastType);
+        }
+      }
+
+      this.startEpoch = Date.now() - ((data.elapsed_seconds || 0) * 1000);
       this.timerIv = setInterval(() => this.tickTimer(), 1000);
       this.pollIv = setInterval(() => this.pollStatus(), 5000);
 
@@ -316,7 +427,13 @@ export class InterviewEngine {
 
     } catch (e) {
       console.error('[startInterview]', e);
+      this._lockdownDeactivate();
       const errMsg = e.message || 'Unknown error';
+      if (e.message === '__SESSION_CONFLICT__') {
+        this.setStatus('Session already active', 'error');
+        this.hideOverlay();
+        return;
+      }
       this.setStatus('Error', 'error');
       this.hideOverlay();
       if (this.snapshot.uiState === 'setup') {
@@ -364,6 +481,10 @@ export class InterviewEngine {
     this._stopSilenceWatch();
     this._cancelTurnGrace('finishInterview');
     this._stopTokenRefresh();   // clear 8-min token refresh — interview is over
+    this._stopIntegrityMonitor();
+    this._lockdownDeactivate();  // exit fullscreen, clear all lockdown timers & listeners
+    sessionStorage.removeItem(SESSION_ID_STORAGE_KEY);
+    sessionStorage.removeItem(RESUME_ID_STORAGE_KEY);
 
     /* ── 2. Immediate UI cleanup — happens before any async work ─────────── */
     this.setSnapshot({ subtitleText: '', endBtnVisible: false });
@@ -464,9 +585,13 @@ export class InterviewEngine {
       this.showOverlay('Interview complete. Thank you — you may now close this tab.');
       console.log('[Finish] All background saves complete');
 
-      /* Replace the saving overlay with the dedicated exit screen */
+      /* Replace the saving overlay with the dedicated exit screen, unless the
+         terminal lockdown overlay is already showing (violation cap / grace
+         window expiry / candidate exit already told the full story). */
       this.hideOverlay();
-      this.setSnapshot({ uiState: 'ended' });
+      if (!this.snapshot.lockdownOverlayVisible) {
+        this.setSnapshot({ uiState: 'ended' });
+      }
     })();
   }
 }

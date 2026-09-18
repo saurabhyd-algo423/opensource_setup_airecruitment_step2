@@ -131,6 +131,7 @@ export function attachAudioPipeline(engine) {
         }
         engine.camOn = true;
         engine.setSnapshot({ camOn: true, setupCamBtnActive: true });
+        engine._lockdownRequestNotifyPermission();
         console.log('[Camera] ON (setup screen)');
       } catch (err) {
         alert(
@@ -177,6 +178,7 @@ export function attachAudioPipeline(engine) {
         engine.setupMicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         engine.micOn = true;
         engine.setSnapshot({ micOn: true, setupMicBtnActive: true, setupMicIndicatorActive: true });
+        engine._lockdownRequestNotifyPermission();
         console.log('[Mic] Pre-enabled in setup');
       } catch (err) {
         alert('Cannot access microphone:\n' + err.message + '\nPlease allow microphone access in your browser.');

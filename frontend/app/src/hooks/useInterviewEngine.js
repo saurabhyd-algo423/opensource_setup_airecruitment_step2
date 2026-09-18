@@ -37,6 +37,11 @@ export function useInterviewEngine() {
       endInterview: () => engine.endInterview(),
       toggleSetupCamera: () => engine.toggleSetupCamera(),
       toggleSetupMic: () => engine.toggleSetupMic(),
+      resumeLockdownFullscreen: () => engine._lockdownResume(),
+      exitViaLockdownToast: () => engine._lockdownExitViaToast(),
+      closeConflictModal: () => engine.closeConflictModal(),
+      retryStartInterviewFromConflict: () => engine.retryStartInterviewFromConflict(),
+      dismissReconnectToast: () => engine.dismissReconnectToast(),
     },
   };
 }

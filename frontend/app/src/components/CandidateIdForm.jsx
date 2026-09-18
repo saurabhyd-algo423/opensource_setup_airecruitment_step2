@@ -1,11 +1,26 @@
 import { useEffect, useState } from 'react';
+import { RESUME_ID_STORAGE_KEY, SESSION_ID_STORAGE_KEY } from '../engine/InterviewEngine.js';
 
 // CandidateIdForm.jsx — candidate-ID input + "Join & Start Interview" button;
 // owns its own local input/error state, gated on camera+mic being enabled.
+//
+// On mount, restores the candidate ID from a ?resume_id=/?id= URL param or
+// from sessionStorage (a refresh mid-interview), and — if a session was
+// already underway in this tab — swaps the button label to "Resume
+// Interview" (mirrors the vanilla initIdValidation() IIFE).
+function getInitialResumeId() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const qId = urlParams.get('resume_id') || urlParams.get('id');
+  if (qId) return qId.trim();
+  const saved = sessionStorage.getItem(RESUME_ID_STORAGE_KEY);
+  return saved ? saved.trim() : '';
+}
+
 export default function CandidateIdForm({ snapshot, onStart }) {
-  const [resumeId, setResumeId] = useState('');
+  const [resumeId, setResumeId] = useState(getInitialResumeId);
   const [submitting, setSubmitting] = useState(false);
   const [locallyCleared, setLocallyCleared] = useState(false);
+  const [resuming] = useState(() => Boolean(sessionStorage.getItem(SESSION_ID_STORAGE_KEY)));
 
   // Typing again clears a prior error state (same UX as the original
   // input-listener that called clearIdError() on every keystroke).
@@ -16,7 +31,10 @@ export default function CandidateIdForm({ snapshot, onStart }) {
   function handleChange(e) {
     const value = e.target.value;
     setResumeId(value);
-    if (value.trim()) setLocallyCleared(true);
+    if (value.trim()) {
+      sessionStorage.setItem(RESUME_ID_STORAGE_KEY, value.trim());
+      setLocallyCleared(true);
+    }
   }
 
   async function handleStart() {
@@ -74,7 +92,7 @@ export default function CandidateIdForm({ snapshot, onStart }) {
         <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
           <polygon points="5,3 19,12 5,21" />
         </svg>
-        Join &amp; Start Interview
+        <span id="start-btn-label">{resuming ? 'Resume Interview' : 'Join & Start Interview'}</span>
       </button>
     </>
   );

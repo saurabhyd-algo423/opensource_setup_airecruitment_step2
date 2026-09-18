@@ -31,7 +31,15 @@ export const interviewApi = {
   releaseClient: (client_id) =>
     postJson('/api/releaseClient', { client_id }).catch(() => {}),
 
-  startInterview: (resume_id) => postJson('/api/startInterview', { resume_id }),
+  startInterview: async (resume_id, connection_id) => {
+    const res = await fetch('/api/startInterview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resume_id, connection_id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  },
 
   semanticVad: (text, is_final = true) =>
     postJson('/api/semanticVad', { text, is_final }),
@@ -42,8 +50,12 @@ export const interviewApi = {
   notifyInterrupt: (payload) =>
     postJson('/api/notifyInterrupt', payload).catch(() => {}),
 
-  sessionStatus: (session_id) =>
-    getJson(`/api/sessionStatus?session_id=${session_id}`),
+  sessionStatus: async (session_id, connection_id) => {
+    const params = new URLSearchParams({ session_id, connection_id });
+    const res = await fetch(`/api/sessionStatus?${params}`);
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  },
 
   saveTranscription: (session_id, save_reason) =>
     postJson('/api/saveTranscription', { session_id, save_reason }),
@@ -58,6 +70,24 @@ export const interviewApi = {
     fetch('/api/uploadRecording', { method: 'POST', body: formData, keepalive }),
 
   finalizeInterview: (session_id) => postJson('/api/finalizeInterview', { session_id }),
+
+  disconnectBeacon: (session_id, connection_id) =>
+    navigator.sendBeacon(
+      '/api/sessionDisconnect',
+      new Blob([JSON.stringify({ session_id, connection_id })], { type: 'application/json' })
+    ),
+
+  integrityFlag: (payload) => postJson('/api/integrityFlag', payload).catch(() => {}),
+
+  reportViolation: async (payload) => {
+    const res = await fetch('/api/reportViolation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  },
 
   /** Raw streaming POST — caller reads response.body via a ReadableStream reader. */
   postStream: (url, body) =>
