@@ -3,7 +3,7 @@
 An AI-driven interview platform: a candidate talks to a live, AI-generated
 avatar over WebRTC, the interview is scored automatically once it ends, and
 HR gets a PDF report plus a notification. Backend is Flask; the frontend is
-a single-page vanilla-JS app served directly by Flask (no build step).
+a modern React + Vite application (with real-time anti-cheating and integrity monitoring).
 
 ## Overview
 
@@ -25,78 +25,116 @@ see the diagrams in [`docs/KT/`](docs/KT/) — in particular
 
 ## Project Structure
 
-```
-backend/
-  app.py                        Flask app factory + entry point
-  config.py                     env vars, shared OpenAI client, in-memory session store
-  routes/                       Flask HTTP Blueprints (package)
-    avatar.py                   /, /api/config, /api/getSpeechToken, /api/connectAvatar
-    debug.py                    /api/debug/*, /api/healthcheck
-    interview/                  interview lifecycle routes
-      __init__.py                defines interview_bp, imports submodules below
-      start.py                   POST /api/startInterview
-      turn.py                    /api/userResponse(+Stream)
-      interrupt.py               notify/resume-after-interrupt routes
-      nudge.py                   nudgeCandidate, analyzeCandidate, aiInterruptStream
-      session.py                 sessionStatus, saveTranscription, uploadRecording, finalizeInterview, notifications
-  cosmos_db/                    Cosmos DB client & entity repositories
-    __init__.py                re-exports the full Cosmos public API
-    client.py                  transport — lazy/cached CosmosClient, REST fallback
-    helpers.py                 id validation, safe JSON coercion
-    formatters.py              resume/JD plain-text formatters
-    resumes.py / jobs.py / users.py / evaluations.py
-    combined.py                resume + linked/best JD fetchers
-    diagnostics.py             diagnose_cosmos()
-    containers.py              initialize_cosmos_containers()
-  services/                     Business domain & integration services
-    speech_service.py            Azure Speech token + WebRTC ICE token issuance
-    blob_storage.py              Blob Storage access — transcript, recording, PDF report
-    email_service.py             HR notification email (SMTP)
-    notification_service.py     in-app HR notification (Cosmos)
-    interview_session/           live interview session service (package)
-      __init__.py                 re-exports public session functions & constants
-      phases_config.py            phase names & duration limits (PHASES, PHASE_MINS)
-      phase_manager.py            phase state machine & transition rules
-      session_factory.py          session state initialization (create_session)
-      response_generation.py     AI response generation & sentence streaming
-      speech_analysis.py          semantic VAD & candidate interrupt analysis
-      prompts.py                  system prompt templates & nudge/VAD prompt text
-      text_helpers.py             role confirmation & answer-quality pure checks
-      transcription.py            autosave & turn persistence helpers
-      nudges.py                   silence & stuck-candidate nudges
-    evaluation/
-      __init__.py                 re-exports evaluate_candidate()
-      orchestrator.py             evaluate_candidate() — coordinates the whole flow
-      prompts.py                  every LLM prompt template used during evaluation
-      text_builders.py            resume/JD -> plain text for LLM prompts
-      quality_checks.py           interview duration, Q&A grouping, answer-quality checks
-      settings.py                 TEMPERATURE, MAX_TOKENS, PDF_OUTPUT_DIR
-      scoring/
-        technical_scoring.py      LLM calls that score technical skills
-        soft_skills_scoring.py    LLM call that scores soft skills
-      report/
-        pdf_report.py             build_pdf(), get_recommendation(), PHASE_LABELS
-        helper.py                 private PDF flowables/table builders
-  .env.example                    environment variable template
-
-frontend/
-  templates/index.html           the whole interview UI (setup screen + live view)
-  static/interview.js            all client-side logic (mic, avatar, STT, recording)
-  static/interview.css           styling
-  static/vad-processor.js        client-side voice-activity-detection AudioWorklet
-
-tests/                            pytest suite — no Azure calls
-  conftest.py                     makes backend/ importable, sets dummy Azure env vars
-  test_config.py / test_prompts.py / test_interview_session.py / test_evaluator.py / test_routes.py
-
-.github/workflows/ci.yml          CI: ruff lint + pytest + compileall
-pyproject.toml                    ruff & pytest config
-docs/KT/                          architecture diagrams, refactoring guide, audits
+```text
+algo-ai-interviewer-step2-custom-UI/
+├── backend/                              # Flask Backend Application
+│   ├── app.py                            # App factory, SocketIO setup, and entry point
+│   ├── config.py                         # Environment variables and session configuration
+│   ├── cosmos_db/                        # Azure Cosmos DB repositories and clients
+│   │   ├── client.py                     # Lazy CosmosClient with retry and REST fallback
+│   │   ├── combined.py                   # Combined resume + JD fetching logic
+│   │   ├── containers.py                 # Cosmos container initialization
+│   │   ├── evaluations.py                # CRUD repository for interview evaluations
+│   │   ├── jobs.py                       # Repository for Job Descriptions (JDs)
+│   │   ├── resumes.py                    # Repository for candidate resumes
+│   │   └── users.py                      # Repository for user records
+│   ├── routes/                           # Flask HTTP & WebSocket Blueprints
+│   │   ├── avatar.py                     # Avatar tokens, client registration, config
+│   │   ├── debug.py                      # Liveness checks and debug data endpoints
+│   │   └── interview/                    # Live interview session routes
+│   │       ├── integrity.py              # Camera, tab-switching, and integrity violations
+│   │       ├── interrupt.py              # Avatar speech interruption endpoints
+│   │       ├── nudge.py                  # Candidate nudge, pause, and VAD analysis
+│   │       ├── session.py                # Status polling, audio recording & transcript upload
+│   │       ├── start.py                  # Session initialization & greeting generation
+│   │       └── turn.py                   # Candidate response handling (SSE stream)
+│   └── services/                         # Core Domain & Integration Services
+│       ├── anti_cheating/                # Anti-cheating & proctoring monitors
+│       │   ├── camera_integrity_manager.py # Face presence and camera stream validation
+│       │   ├── reconnect_manager.py      # Session disconnection and resume recovery
+│       │   ├── tab_switch_manager.py     # Tab switch & fullscreen breach tracker
+│       │   └── violation_manager.py      # Aggregated violation logging and policy
+│       ├── evaluation/                   # Post-interview AI scoring & report generation
+│       │   ├── orchestrator.py           # Evaluation pipeline coordinator
+│       │   ├── prompts.py                # Prompts for LLM scoring
+│       │   ├── quality_checks.py         # Transcript sanity checks & answering metrics
+│       │   ├── report/                   # PDF generation engine (ReportLab)
+│       │   │   ├── helper.py             # PDF styling, tables, and integrity breakdown
+│       │   │   └── pdf_report.py         # Main PDF report builder & scoring summary
+│       │   └── scoring/                  # Technical & soft skills evaluation
+│       │       ├── soft_skills_scoring.py# Communication & behavior scoring via LLM
+│       │       └── technical_scoring.py  # Domain skills scoring against JD
+│       ├── interview_session/            # Live interview orchestrator & state machine
+│       │   ├── phase_manager.py          # State transitions across interview stages
+│       │   ├── phases_config.py          # Phase definitions and duration allocations
+│       │   ├── prompts.py                # System prompt templates & silence nudges
+│       │   ├── response_generation.py    # OpenAI streaming generator for questions
+│       │   ├── session_factory.py        # In-memory session state initialization
+│       │   ├── speech_analysis.py        # Semantic VAD and interrupt detection
+│       │   └── transcription.py          # Real-time turn persistence & autosave
+│       ├── blob_storage.py               # Azure Blob Storage (recordings, transcripts, PDFs)
+│       ├── email_service.py              # HR notification emails via SMTP
+│       ├── notification_service.py       # In-app notifications in Cosmos DB
+│       ├── speech_service.py             # Azure Speech STT/TTS & WebRTC ICE tokens
+│       └── vad_service.py                # Silero Voice Activity Detection over Socket.IO
+│
+├── frontend/                             # Frontend Applications
+│   └── app/                              # React + Vite Application
+│       ├── public/                       # Static assets served as-is
+│       │   ├── mediapipe/                # MediaPipe vision WASM bundles
+│       │   ├── models/                   # Face landmark detector model (.task)
+│       │   └── vad-processor.js          # AudioWorklet processor for VAD
+│       ├── src/                          # Application source code
+│       │   ├── api/                      # Backend API client integration
+│       │   ├── components/               # Modular UI Components
+│       │   │   ├── AvatarPanel.jsx       # Azure talking avatar WebRTC display
+│       │   │   ├── CameraPreview.jsx     # Candidate camera feed & proctoring canvas
+│       │   │   ├── CandidateIdForm.jsx   # Candidate login and session start form
+│       │   │   ├── IntegrityWarningBanner.jsx # Real-time violation warnings
+│       │   │   ├── PhaseProgressBar.jsx  # Visual progress across interview phases
+│       │   │   └── SetupScreen.jsx       # Camera/mic permissions & pre-flight check
+│       │   ├── engine/                   # Pure JS logic engines & state controllers
+│       │   │   ├── audioPipeline.js      # Microphone capture & VAD processing
+│       │   │   ├── avatarSession.js      # Azure WebRTC avatar connection manager
+│       │   │   ├── integrityMonitor.js   # MediaPipe face tracking & multiple faces
+│       │   │   ├── InterviewEngine.js    # Master interview state coordinator
+│       │   │   ├── mediaRecorderModule.js# Audio/video recording & upload
+│       │   │   ├── sseStream.js          # Server-Sent Events response consumer
+│       │   │   ├── sttRecognizer.js      # Azure Speech SDK live STT recognizer
+│       │   │   └── tabLockdown.js        # Fullscreen enforcement & blur detection
+│       │   ├── hooks/                    # Custom React hooks (useInterviewEngine)
+│       │   ├── App.jsx                   # Main layout and screen router
+│       │   ├── interview.css             # Comprehensive design system & styles
+│       │   └── main.jsx                  # React application entry point
+│       ├── index.html                    # Vite HTML entry point
+│       ├── package.json                  # Node.js dependencies and scripts
+│       └── vite.config.js                # Vite build config with backend proxy
+│
+├── tests/                                # Automated Test Suite (Pytest)
+│   ├── conftest.py                       # Test fixtures and dummy Azure configs
+│   ├── test_config.py                    # Environment and configuration tests
+│   ├── test_evaluation_integrity_report.py # Integrity reporting tests
+│   ├── test_evaluator.py                 # Evaluation pipeline tests
+│   ├── test_interview_session.py         # Live session state machine tests
+│   ├── test_prompts.py                   # System prompt rendering tests
+│   ├── test_resume_flow.py               # Resume loading and formatting tests
+│   ├── test_routes.py                    # HTTP API routing smoke tests
+│   └── test_tab_switch_flow.py           # Anti-cheating tab switch tests
+│
+├── docs/                                 # Knowledge Transfer & Architecture
+│   └── KT/                               # Flow diagrams, refactoring guides, audits
+│
+├── .env.example                          # Environment variables template
+├── Dockerfile                            # Production container definition
+├── pyproject.toml                        # Ruff and pytest configuration
+├── requirements.txt                      # Python dependencies
+└── README.md                             # Project documentation
 ```
 
 ## Prerequisites
 
 - Python 3.10+ (the Docker image uses 3.10-slim; anything 3.10–3.13 works locally)
+- Node.js 18+ and npm
 - pip
 - An Azure subscription with:
   - **Azure Cognitive Services Speech** (for STT/TTS and the talking avatar)
@@ -143,6 +181,7 @@ will fail fast or run in a degraded mode without them.
 
 ## Installation
 
+### 1. Backend setup
 ```bash
 python -m venv venv
 venv\Scripts\activate          # Windows
@@ -151,15 +190,37 @@ venv\Scripts\activate          # Windows
 pip install -r requirements.txt
 ```
 
+### 2. Frontend setup
+```bash
+cd frontend/app
+npm install
+cd ../..
+```
+
 ## Run Locally
 
+Running the application locally requires two terminals (one for the Flask backend, and one for the React/Vite frontend):
+
+### Terminal 1 — Backend (Flask)
 ```bash
 cd backend
 python app.py
 ```
+- Backend starts at **`http://localhost:5000`**.
+- Startup diagnostics in the console will flag any missing Azure Speech/Cosmos/OpenAI configuration.
 
-Then open:
-- **Interview UI**: http://localhost:5000/
+### Terminal 2 — Frontend (React + Vite)
+```bash
+cd frontend/app
+npm install        # (if not installed yet)
+npm run dev
+```
+- Vite dev server starts at **`http://localhost:5173`**.
+- Open **`http://localhost:5173`** in your browser to access the interview UI.
+- Requests to `/api`, `/socket.io`, and `/vad` are automatically proxied to Flask on port 5000.
+
+### Useful Endpoints:
+- **Interview UI (Vite Dev Server)**: http://localhost:5173/
 - **Healthcheck**: http://localhost:5000/api/healthcheck
 - **List resume IDs** (dev only): http://localhost:5000/api/debug/resumes
 - **List JD IDs** (dev only): http://localhost:5000/api/debug/jds
@@ -172,14 +233,13 @@ curl -X POST http://localhost:5000/api/startInterview \
   -d '{"resume_id": "<a resume id from /api/debug/resumes>"}'
 ```
 
-The startup diagnostics printed to the console will flag any missing
-Speech/Cosmos configuration before you get further.
-
 ## Run with Docker
+
+Run from the **root directory** of the repository:
 
 ```bash
 docker build -t algo-interviewer .
-docker run -p 5000:5000 --env-file backend/.env algo-interviewer
+docker run -p 5000:5000 --env-file .env algo-interviewer
 ```
 
 The image is Python 3.10-slim; it installs `requirements.txt`, copies in
@@ -203,15 +263,15 @@ so relative paths to the frontend resolve correctly.
 | `POST` | `/api/finalizeInterview` | Ends the session; kicks off background evaluation |
 | `GET` | `/api/healthcheck` | Liveness check |
 
-Full route list: `backend/routes_avatar.py`, `backend/routes_interview/`,
-`backend/routes_debug.py`.
+Full route list: `backend/routes/avatar.py`, `backend/routes/interview/`,
+`backend/routes/debug.py`.
 
 ## How Evaluation Works
 
 Once `/api/finalizeInterview` is called, a background thread runs
 `services.evaluation.evaluate_candidate()`:
 
-1. Re-fetches the resume + JD from Cosmos DB (`repositories/evaluation_repo.py`)
+1. Re-fetches the resume + JD from Cosmos DB (`backend/cosmos_db/combined.py`)
 2. Assesses interview quality (duration, meaningful-answer count)
 3. Groups the JD into technical evaluation categories, then scores technical
    and soft skills via Azure OpenAI (`services/evaluation/scoring/`)
@@ -258,8 +318,7 @@ for the full list of known cleanup items.
 
 ## Notes
 
-- The frontend is served directly by Flask — no separate build step or dev
-  server needed.
+- In local development, the React frontend runs on Vite (`http://localhost:5173`) and proxies API and WebSocket requests to the Flask backend (`http://localhost:5000`).
 - Session state is in-memory only (`config.interview_sessions`); restarting
   the Flask process loses any in-progress interviews. A background thread
   evicts idle sessions after 2 hours.
