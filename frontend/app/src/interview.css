@@ -1221,3 +1221,189 @@ body {
 #rec-canvas {
   display: none;
 }
+
+/* ══ CONSENT MODAL ══════════════════════════════════════════════ */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 24, 30, 0.55);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+  backdrop-filter: blur(4px);
+}
+
+.modal-overlay.show {
+  display: flex;
+}
+
+.consent-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 32px 32px 26px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  color: #1B2430;
+  text-align: left;
+}
+
+.consent-card .card-header {
+  margin-bottom: 20px;
+}
+
+.consent-card h3 {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 6px;
+  color: #1B2430;
+}
+
+.consent-card .subtext {
+  font-size: 13.5px;
+  color: #56606B;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.consent-card .item {
+  display: flex;
+  gap: 14px;
+  padding: 15px 0;
+  border-top: 1px solid #E3E8EE;
+}
+
+.consent-card .item-icon {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #EEF5FC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.consent-card .item-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke: #3A7BC0;
+  fill: none;
+}
+
+.consent-card .item-body h4 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 2px 0 4px;
+  color: #1B2430;
+}
+
+.consent-card .item-body p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #56606B;
+  margin: 0;
+}
+
+.consent-card .item-body strong {
+  color: #1B2430;
+  font-weight: 700;
+}
+
+.consent-card .recording-note {
+  margin-top: 16px;
+  padding: 11px 14px;
+  background: #FBF4F0;
+  border: 1px solid #F0DFCE;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #1B2430;
+}
+
+.consent-card .consent-block {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #E3E8EE;
+}
+
+.consent-card .checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.consent-card .checkbox-row input[type="checkbox"] {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: #4A90D9;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.consent-card .checkbox-row span {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #1B2430;
+}
+
+.consent-card .modal-actions {
+  margin-top: 18px;
+  display: flex;
+  gap: 10px;
+}
+
+.consent-card .modal-actions button {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 11px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-family: inherit;
+}
+
+.consent-card .btn-primary {
+  background: #4A90D9;
+  color: #FFFFFF;
+}
+
+.consent-card .btn-primary:hover:not(:disabled) {
+  background: #3A7BC0;
+}
+
+.consent-card .btn-primary:disabled {
+  background: #C9DCEF;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.consent-card .btn-secondary {
+  background: #FFFFFF;
+  color: #56606B;
+  border: 1px solid #E3E8EE !important;
+}
+
+.consent-card .btn-secondary:hover {
+  background: #F5F7FA;
+}
+
+.consent-card .footer-note {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #56606B;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.consent-card .footer-note a {
+  color: #3A7BC0;
+  text-decoration: none;
+}

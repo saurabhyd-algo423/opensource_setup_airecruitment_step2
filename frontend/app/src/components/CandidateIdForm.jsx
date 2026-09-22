@@ -18,7 +18,6 @@ function getInitialResumeId() {
 
 export default function CandidateIdForm({ snapshot, onStart }) {
   const [resumeId, setResumeId] = useState(getInitialResumeId);
-  const [submitting, setSubmitting] = useState(false);
   const [locallyCleared, setLocallyCleared] = useState(false);
   const [resuming] = useState(() => Boolean(sessionStorage.getItem(SESSION_ID_STORAGE_KEY)));
 
@@ -37,18 +36,9 @@ export default function CandidateIdForm({ snapshot, onStart }) {
     }
   }
 
-  async function handleStart() {
-    // SetupScreen shows a persistent hint above whenever camera/mic are off —
-    // this is just the functional gate, no separate message needed here.
-    if (!snapshot.camOn || !snapshot.micOn) return;
-    setSubmitting(true);
-    try {
-      await onStart(resumeId);
-    } catch (_) {
-      // engine already surfaced the failure via snapshot.setupError / idError
-    } finally {
-      setSubmitting(false);
-    }
+  function handleStart() {
+    // requestStartInterview validates candidate ID & camera/mic state and surfaces errors or opens consent modal.
+    onStart(resumeId);
   }
 
   return (
@@ -86,7 +76,7 @@ export default function CandidateIdForm({ snapshot, onStart }) {
       <button
         id="start-btn"
         className="btn-primary"
-        disabled={!resumeId.trim() || submitting}
+        disabled={!resumeId.trim()}
         onClick={handleStart}
       >
         <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">

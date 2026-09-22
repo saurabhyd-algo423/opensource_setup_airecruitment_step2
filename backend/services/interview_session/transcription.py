@@ -68,6 +68,7 @@ def build_transcription_payload(sid: str, state: dict, save_reason: str = "backg
         "auto_end_reason":      state.get("auto_end_reason"),
         "integrity_log":        state.get("integrity_log", []),
         "integrity_flags":      state.get("integrity_flags", []),
+        "consent":              state.get("consent", {}),
         "transcription":        numbered_turns,
     }
 

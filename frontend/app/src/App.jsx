@@ -17,6 +17,7 @@ import ReconnectToast from './components/ReconnectToast';
 import EndInterviewButton from './components/EndInterviewButton';
 import SetupScreen from './components/SetupScreen';
 import InterviewEndedScreen from './components/InterviewEndedScreen';
+import ConsentModal from './components/ConsentModal';
 
 // App.jsx — root component. Wires useInterviewEngine's snapshot/refs/actions
 // into every UI piece; holds no state or logic of its own.
@@ -48,6 +49,7 @@ export default function App() {
 
       <SetupScreen snapshot={snapshot} refs={refs} actions={actions} />
       <InterviewEndedScreen snapshot={snapshot} />
+      <ConsentModal snapshot={snapshot} actions={actions} />
     </>
   );
 }

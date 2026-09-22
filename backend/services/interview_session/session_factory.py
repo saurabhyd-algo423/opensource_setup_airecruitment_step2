@@ -131,4 +131,5 @@ def create_session(resume: str, jd: str, candidate_name: str = "",
         "flags": [],
         "integrity_log": [],
         "integrity_flags": [],
+        "consent": {"agreed": False, "timestamp": None},
     }

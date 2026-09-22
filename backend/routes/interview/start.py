@@ -45,6 +45,7 @@ def api_start_interview():
     data          = request.get_json(silent=True) or {}
     resume_id     = (data.get("resume_id") or "").strip()
     connection_id = (data.get("connection_id") or "").strip() or None
+    consent_data  = data.get("consent") or {}   # { agreed: bool, timestamp: ISO-str }
 
     if not resume_id:
         return jsonify({"error": "resume_id is required"}), 400
@@ -128,6 +129,10 @@ def api_start_interview():
     state["resume_id"] = resume_id
     state["jd_id"]     = cd.get("jd_id", cd["jd_data"]["id"])
     state["active_connection_id"] = connection_id
+    state["consent"]   = {
+        "agreed":    bool(consent_data.get("agreed", False)),
+        "timestamp": consent_data.get("timestamp") or datetime.datetime.now().isoformat(),
+    }
     # Fixed blob name for background checkpoint saves
     _safe_rid = re.sub(r"[^A-Za-z0-9_\-.]", "_", resume_id)
 

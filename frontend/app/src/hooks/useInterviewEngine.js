@@ -33,6 +33,9 @@ export function useInterviewEngine() {
     snapshot,
     refs: { avatarVideoRef, camVideoRef, setupCamVideoRef, recCanvasRef },
     actions: {
+      requestStartInterview: (resumeId) => engine.requestStartInterview(resumeId),
+      confirmConsent: () => engine.confirmConsent(),
+      declineConsent: () => engine.declineConsent(),
       startInterview: (resumeId) => engine.startInterview(resumeId),
       endInterview: () => engine.endInterview(),
       toggleSetupCamera: () => engine.toggleSetupCamera(),

@@ -59,6 +59,7 @@ export class InterviewEngine {
       lockdownOverlayVisible: false, lockdownOverlayTitle: '', lockdownOverlayMsg: '',
       conflictModalVisible: false, conflictModalMessage: '',
       reconnectToastVisible: false, reconnectToastMessage: '', reconnectToastType: 'info',
+      consentModalVisible: false, pendingResumeId: '',
     };
 
     // ════════════════════════════════════════════════════════════
@@ -280,11 +281,11 @@ export class InterviewEngine {
   }
 
   /* ════════════════════════════════════════════════════════════════════
-     START INTERVIEW  (ported from interview.js:3686-3791)
+     CONSENT GATE  — validates input then opens the consent modal.
+     Called by CandidateIdForm via actions.requestStartInterview().
      ════════════════════════════════════════════════════════════════════ */
-  async startInterview(resumeId) {
+  requestStartInterview(resumeId) {
     const id = (resumeId || '').trim();
-    this._lastResumeId = id;   // so the conflict modal's retry button can re-attempt with the same ID
     const uuidRe = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
     this.setSnapshot({ setupError: '' });
@@ -300,13 +301,61 @@ export class InterviewEngine {
       return;
     }
 
-    /* Must fire synchronously, in the same tick as the click, or the browser's
-       transient user-activation window can lapse before we get to it — the
-       SpeechSDK wait and startInterview API call below are both awaited and
-       vary in duration, so requesting fullscreen after them succeeds or fails
-       unpredictably depending on network/load timing. */
+    // All pre-checks passed — store the candidate ID and show the consent modal
+    this._pendingResumeId = id;
+    this.setSnapshot({ consentModalVisible: true, pendingResumeId: id });
+  }
+
+  /** Called when the candidate checks the box and clicks "Agree & continue". */
+  confirmConsent() {
+    const resumeId = this._pendingResumeId || this.snapshot.pendingResumeId;
+    this._consentTimestamp = new Date().toISOString();
+    this.setSnapshot({ consentModalVisible: false, pendingResumeId: '' });
+
+    /* Fullscreen must fire synchronously in the same click-gesture tick as
+       confirmConsent() is triggered by the button click, so we request it
+       immediately here before any async work begins. */
+    this._lockdownEnterFullscreen().catch(err =>
+      console.warn('[Lockdown] Fullscreen request on consent confirm:', err)
+    );
+
+    this.startInterview(resumeId);
+  }
+
+  /** Called when the candidate clicks "Decline". */
+  declineConsent() {
+    this._pendingResumeId = null;
+    this._consentTimestamp = null;
+    this.setSnapshot({
+      consentModalVisible: false,
+      pendingResumeId: '',
+      setupError: 'You declined the interview monitoring consent. Consent is required to proceed.',
+    });
+  }
+
+  /* ════════════════════════════════════════════════════════════════════
+     START INTERVIEW  (ported from interview.js:3686-3791)
+     Now called only after consent is confirmed.
+     ════════════════════════════════════════════════════════════════════ */
+  async startInterview(resumeId) {
+    const id = (resumeId || '').trim();
+    this._lastResumeId = id;   // so the conflict modal's retry button can re-attempt with the same ID
+
+    this.setSnapshot({ setupError: '' });
+    this.clearIdError();
+
+    // Guard: should never be reached unconsented, but kept as a safety net
+    if (!id) { this.showIdError('Candidate ID is required.'); return; }
+    if (!this.camOn || !this.micOn) {
+      this.setSnapshot({ setupError: 'Please enable your camera and microphone before starting the interview.' });
+      return;
+    }
+
+    /* Fullscreen was already requested synchronously in confirmConsent().
+       The second attempt here is a safety net for the conflict-modal retry
+       path (retryStartInterviewFromConflict), where there is a fresh click. */
     this._lockdownEnterFullscreen().catch(err => {
-      console.warn('[Lockdown] Fullscreen request on click:', err);
+      console.warn('[Lockdown] Fullscreen request on start:', err);
     });
 
     for (let i = 0; i < 50; i++) {
@@ -324,7 +373,7 @@ export class InterviewEngine {
 
     try {
       this.showOverlay('Fetching candidate data from database…');
-      const { status, data } = await this.api.startInterview(id, currentConnectionId);
+      const { status, data } = await this.api.startInterview(id, currentConnectionId, this._consentTimestamp);
 
       if (status === 409 || data.conflict === true) {
         this.showConflictModal(data.error);

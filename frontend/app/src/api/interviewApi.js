@@ -31,11 +31,18 @@ export const interviewApi = {
   releaseClient: (client_id) =>
     postJson('/api/releaseClient', { client_id }).catch(() => {}),
 
-  startInterview: async (resume_id, connection_id) => {
+  startInterview: async (resume_id, connection_id, consent_timestamp) => {
     const res = await fetch('/api/startInterview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resume_id, connection_id }),
+      body: JSON.stringify({
+        resume_id,
+        connection_id,
+        consent: {
+          agreed: true,
+          timestamp: consent_timestamp || new Date().toISOString(),
+        },
+      }),
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data };

@@ -46,7 +46,7 @@ export default function SetupScreen({ snapshot, refs, actions }) {
             <span>Microphone active — audio detected</span>
           </div>
 
-          <CandidateIdForm snapshot={snapshot} onStart={actions.startInterview} />
+          <CandidateIdForm snapshot={snapshot} onStart={actions.requestStartInterview} />
         </div>
 
         <GuidelinesCard />

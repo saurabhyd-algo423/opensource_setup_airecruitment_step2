@@ -70,9 +70,16 @@ def create_app() -> Flask:
     """
     _base = os.path.dirname(__file__)   # → .../project/backend
 
+    template_candidates = [
+        os.path.join(_base, "..", "frontend", "templates"),
+        os.path.join(_base, "..", "frontend", "app", "dist"),
+        os.path.join(_base, "..", "frontend", "app"),
+    ]
+    template_folder = next((d for d in template_candidates if os.path.isdir(d)), template_candidates[0])
+
     app = Flask(
         __name__,
-        template_folder=os.path.join(_base, "..", "frontend", "templates"),
+        template_folder=template_folder,
         static_folder=os.path.join(_base,   "..", "frontend", "static"),
     )
     app.secret_key = FLASK_SECRET
