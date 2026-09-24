@@ -14,7 +14,6 @@ from .text_helpers import (
     is_role_confirmation_no,
     has_role_confusion,
     is_repeat_request,
-    is_end_interview_request,
     evaluate_candidate_answer,
     get_remaining_text,
 )
@@ -41,7 +40,6 @@ __all__ = [
     "is_role_confirmation_no",
     "has_role_confusion",
     "is_repeat_request",
-    "is_end_interview_request",
     "evaluate_candidate_answer",
     "get_remaining_text",
     "_phase_ctx",
