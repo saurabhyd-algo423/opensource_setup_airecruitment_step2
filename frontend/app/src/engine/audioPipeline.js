@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import { SILENCE_BUFFER } from './constants.js';
+import { checkMediaDeviceAvailability } from './deviceChecker.js';
 
 /**
  * audioPipeline.js — mic capture → AudioWorklet (PCM + VAD framing) → Azure
@@ -97,53 +98,54 @@ export function attachAudioPipeline(engine) {
   /* ════════════════════════════════════════════════════════════════════
      SETUP SCREEN CAMERA  (starts before interview)
      ════════════════════════════════════════════════════════════════════ */
-  async function _startCamera() {
-    return navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-      audio: false
-    });
-  }
-
   async function toggleSetupCamera() {
     if (!engine.camOn) {
-      try {
-        try {
-          engine.camStream = await _startCamera();
-        } catch (err) {
-          /* "Timeout starting video source" is frequently a transient
-             driver hiccup (esp. on Windows) rather than a real permission
-             or hardware conflict — one quick retry clears it most of the time. */
-          if (err.name === 'NotReadableError' || /timeout/i.test(err.message || '')) {
-            console.warn('[Camera] First attempt failed, retrying once:', err);
-            await new Promise(r => setTimeout(r, 600));
-            engine.camStream = await _startCamera();
-          } else {
-            throw err;
-          }
-        }
+      engine.setSnapshot({
+        setupCamBtnText: 'Checking Camera…',
+        setupCamBtnDisabled: true,
+      });
+
+      engine.clearSetupDeviceError('camera');
+
+      const result = await checkMediaDeviceAvailability('camera');
+
+      engine.setSnapshot({
+        setupCamBtnDisabled: false,
+      });
+
+      if (result.ok) {
+        engine.camStream = result.stream;
         const setupVid = engine.refs.setupCamVideo?.current;
         if (setupVid) {
           setupVid.srcObject = engine.camStream;
-          /* getUserMedia resolves after an await, so the browser can silently
-             block the implicit autoplay from the `autoPlay` attribute — call
-             play() explicitly or the preview stays paused on a blank frame. */
           setupVid.play().catch(() => {});
         }
         engine.camOn = true;
-        engine.setSnapshot({ camOn: true, setupCamBtnActive: true });
+        engine.setSnapshot({
+          camOn: true,
+          setupCamBtnActive: true,
+          setupCamBtnText: 'Disable Camera',
+        });
+        engine.clearSetupDeviceError('camera');
         engine._lockdownRequestNotifyPermission();
         console.log('[Camera] ON (setup screen)');
-      } catch (err) {
-        alert(
-          'Cannot access camera:\n' + err.message +
-          '\n\nThis usually means another app or browser tab is already using the camera, ' +
-          'or it is blocked in Windows Settings > Privacy & security > Camera. ' +
-          'Close other apps using the camera and try again.'
+      } else {
+        engine.camOn = false;
+        engine.setSnapshot({
+          setupCamBtnActive: false,
+          setupCamBtnText: 'Enable Camera',
+        });
+        engine.showSetupDeviceError(
+          'camera',
+          result.message,
+          () => engine.toggleSetupCamera(),
+          'Retry Camera'
         );
-        console.warn('[Camera] Error:', err);
+        console.warn('[Camera] Failed availability check:', result);
       }
     } else {
       _shutCamera();
+      engine.clearSetupDeviceError('camera');
     }
   }
 
@@ -155,7 +157,13 @@ export function attachAudioPipeline(engine) {
     if (camVid) camVid.srcObject = null;
 
     engine.camOn = false;
-    engine.setSnapshot({ camOn: false, setupCamBtnActive: false, candidatePipVisible: false, micPipActive: false });
+    engine.setSnapshot({
+      camOn: false,
+      setupCamBtnActive: false,
+      setupCamBtnText: 'Enable Camera',
+      candidatePipVisible: false,
+      micPipActive: false,
+    });
     console.log('[Camera] OFF');
   }
 
@@ -174,25 +182,62 @@ export function attachAudioPipeline(engine) {
      ════════════════════════════════════════════════════════════════════ */
   async function toggleSetupMic() {
     if (!engine.micOn) {
-      try {
-        engine.setupMicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      engine.setSnapshot({
+        setupMicBtnText: 'Checking Microphone…',
+        setupMicBtnDisabled: true,
+      });
+
+      engine.clearSetupDeviceError('microphone');
+
+      const result = await checkMediaDeviceAvailability('microphone');
+
+      engine.setSnapshot({
+        setupMicBtnDisabled: false,
+      });
+
+      if (result.ok) {
+        engine.setupMicStream = result.stream;
         engine.micOn = true;
-        engine.setSnapshot({ micOn: true, setupMicBtnActive: true, setupMicIndicatorActive: true });
+        engine.setSnapshot({
+          micOn: true,
+          setupMicBtnActive: true,
+          setupMicBtnText: 'Disable Microphone',
+          setupMicIndicatorActive: true,
+        });
+        engine.clearSetupDeviceError('microphone');
         engine._lockdownRequestNotifyPermission();
         console.log('[Mic] Pre-enabled in setup');
-      } catch (err) {
-        alert('Cannot access microphone:\n' + err.message + '\nPlease allow microphone access in your browser.');
-        console.warn('[Mic] Error:', err);
+      } else {
+        engine.micOn = false;
+        engine.setSnapshot({
+          micOn: false,
+          setupMicBtnActive: false,
+          setupMicBtnText: 'Enable Microphone',
+          setupMicIndicatorActive: false,
+        });
+        engine.showSetupDeviceError(
+          'microphone',
+          result.message,
+          () => engine.toggleSetupMic(),
+          'Retry Microphone'
+        );
+        console.warn('[Mic] Failed availability check:', result);
       }
     } else {
       _shutSetupMic();
+      engine.clearSetupDeviceError('microphone');
     }
   }
 
   function _shutSetupMic() {
     if (engine.setupMicStream) { engine.setupMicStream.getTracks().forEach(t => t.stop()); engine.setupMicStream = null; }
     engine.micOn = false;
-    engine.setSnapshot({ micOn: false, setupMicBtnActive: false, setupMicIndicatorActive: false });
+    engine.setSnapshot({
+      micOn: false,
+      setupMicBtnActive: false,
+      setupMicBtnText: 'Enable Microphone',
+      setupMicIndicatorActive: false,
+    });
     console.log('[Mic] OFF (setup)');
   }
 

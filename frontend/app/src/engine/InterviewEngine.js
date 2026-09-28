@@ -52,6 +52,11 @@ export class InterviewEngine {
       endBtnVisible: false,
       camOn: false, micOn: false,
       setupCamBtnActive: false, setupMicBtnActive: false, setupMicIndicatorActive: false,
+      setupCamBtnDisabled: false, setupMicBtnDisabled: false,
+      setupCamBtnText: 'Enable Camera', setupMicBtnText: 'Enable Microphone',
+      setupDeviceErrorVisible: false,
+      setupDeviceErrorMessages: [],
+      setupDeviceRetryText: 'Retry',
       idError: '', setupError: '',
       integrityWarningVisible: false, integrityWarningText: '',
       lockdownToastVisible: false, lockdownToastTitle: '', lockdownToastBody: '',
@@ -81,6 +86,7 @@ export class InterviewEngine {
     this.micOn = false;
     this.setupMicStream = null;
     this.avatarPC = null;
+    this._setupDeviceErrors = { camera: null, microphone: null };
 
     this.currentWordIdx = 0;
     this.wordTicker = null;
@@ -201,6 +207,67 @@ export class InterviewEngine {
 
   showIdError(msg) { this.setSnapshot({ idError: msg }); }
   clearIdError() { this.setSnapshot({ idError: '' }); }
+
+  /* ── Setup Device Error & Retry Management ── */
+  showSetupDeviceError(device, message, retryHandler, retryLabel) {
+    const devKey = (device === 'camera' || device === 'video') ? 'camera' : 'microphone';
+    this._setupDeviceErrors[devKey] = {
+      message,
+      retryHandler,
+      retryLabel: retryLabel || (devKey === 'camera' ? 'Retry Camera' : 'Retry Microphone'),
+    };
+    this._renderSetupDeviceError();
+  }
+
+  clearSetupDeviceError(device) {
+    if (device) {
+      const devKey = (device === 'camera' || device === 'video') ? 'camera' : 'microphone';
+      delete this._setupDeviceErrors[devKey];
+    } else {
+      delete this._setupDeviceErrors.camera;
+      delete this._setupDeviceErrors.microphone;
+    }
+    this._renderSetupDeviceError();
+  }
+
+  _renderSetupDeviceError() {
+    const activeErrors = Object.entries(this._setupDeviceErrors)
+      .filter(([_, val]) => Boolean(val && val.message));
+
+    if (activeErrors.length === 0) {
+      this.setSnapshot({
+        setupDeviceErrorVisible: false,
+        setupDeviceErrorMessages: [],
+        setupDeviceRetryText: 'Retry',
+      });
+      return;
+    }
+
+    if (activeErrors.length === 1) {
+      const [_, errInfo] = activeErrors[0];
+      this.setSnapshot({
+        setupDeviceErrorVisible: true,
+        setupDeviceErrorMessages: [errInfo.message],
+        setupDeviceRetryText: errInfo.retryLabel || 'Retry',
+      });
+    } else {
+      this.setSnapshot({
+        setupDeviceErrorVisible: true,
+        setupDeviceErrorMessages: activeErrors.map(([_, e]) => e.message),
+        setupDeviceRetryText: 'Retry Devices',
+      });
+    }
+  }
+
+  async retrySetupDevices() {
+    const activeErrors = Object.entries(this._setupDeviceErrors)
+      .filter(([_, val]) => Boolean(val && val.message));
+    for (const [_, e] of activeErrors) {
+      if (typeof e.retryHandler === 'function') {
+        await e.retryHandler();
+      }
+    }
+  }
 
   /* ── Single-device lock: per-tab connection identity ── */
   _getConnectionId() {
