@@ -46,7 +46,6 @@ def technical_evaluation_system() -> str:
 
 
 def technical_evaluation_prompt(
-    resume_text: str,
     interview_transcript: str,
     job_description: str,
     candidate_name: str,
@@ -69,9 +68,6 @@ def technical_evaluation_prompt(
 
 JOB DESCRIPTION:
 {job_description}
-
-CANDIDATE RESUME:
-{resume_text}
 
 INTERVIEW TRANSCRIPT:
 {interview_transcript}
@@ -103,14 +99,12 @@ CRITICAL SCORING RULES — READ CAREFULLY AND APPLY STRICTLY:{quality_context}
       answer that correctly names the right technique, tool, or reasoning (e.g. "we used
       provisioned concurrency to fix Lambda cold starts") demonstrates real competence and
       should score well (70+), even if brief.
-    - Reserve low scores (0-30) for answers that are actually wrong, contradict the resume,
-      show clear confusion, are evasive ("I don't know", "not sure"), or fail to address
-      what was asked.
+    - Reserve low scores (0-30) for answers that are actually wrong, show clear confusion,
+      are evasive ("I don't know", "not sure"), or fail to address what was asked.
     - A mid-range score (40-65) fits partial understanding: correct direction but missing
       depth, or generic/textbook phrasing without evidence of hands-on experience.
 
 2. TRANSCRIPT IS PRIMARY: Score ONLY what the candidate demonstrated in the interview
-    - Resume is background context only — do NOT infer skills the transcript doesn't show
     - Do not require exhaustive detail for credit — correct and specific is enough for a high score
     - "I don't have knowledge of this" or clear evasion → 0-15 points for that skill area
 

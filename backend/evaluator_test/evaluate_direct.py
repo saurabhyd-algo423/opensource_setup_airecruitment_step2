@@ -79,42 +79,85 @@ if _OPENAI_MOCK:
           "Evaluator will return dummy scores.")
 
 # ── Import evaluator helpers ──────────────────────────────────────────────────
-import evaluator as _evaluator_module                          # noqa: E402
-from evaluator import (                                       # noqa: E402
+from config import openai_client, AZURE_OAI_DEPLOYMENT
+from services.evaluation.quality_checks import (
     extract_interview_duration,
     count_meaningful_answers,
     extract_qa_by_phase,
-    flatten_transcript,
+)
+from services.evaluation.text_builders import (
     transform_resume_to_text,
     transform_jd_to_text,
-    evaluate_technical,
-    evaluate_soft_skills,
-    get_grouped_technical_skills,
-    build_pdf,
-    _recommendation,
-    AZURE_OPENAI_CHAT_DEPLOYMENT,
-    TEMPERATURE,
-    MAX_TOKENS,
-    PDF_OUTPUT_DIR,
 )
+from services.evaluation.scoring.technical_scoring import (
+    evaluate_technical,
+    get_grouped_technical_skills,
+)
+from services.evaluation.scoring.soft_skills_scoring import evaluate_soft_skills
+from services.evaluation.report.pdf_report import build_pdf, get_recommendation
+from services.evaluation.settings import TEMPERATURE, MAX_TOKENS, PDF_OUTPUT_DIR
 
-# Build the real OpenAI client now (post-import, credentials may be in env)
-if _OPENAI_MOCK:
-    # Keep the mock — evaluation functions will return fallback values
-    openai_client = _mock_openai_instance
-    _evaluator_module.openai_client = openai_client
-else:
-    # Real client — patch it back into the evaluator module so the
-    # evaluate_technical / evaluate_soft_skills functions use it
-    from openai import AzureOpenAI as _AzureOpenAI             # noqa: E402
-    openai_client = _AzureOpenAI(
-        api_key=os.environ.get("AZURE_OPENAI_CHAT_KEY"),
-        api_version=os.environ.get("AZURE_OPENAI_CHAT_API_VERSION", "2024-06-01"),
-        azure_endpoint=os.environ.get("AZURE_OPENAI_CHAT_ENDPOINT"),
-    )
-    _evaluator_module.openai_client = openai_client
-    print(f"[evaluate_direct] ✅ Real AzureOpenAI client configured "
-          f"(deployment={os.environ.get('AZURE_OPENAI_CHAT_DEPLOYMENT')})")
+# import evaluator as _evaluator_module                          # noqa: E402
+# from evaluator import (                                       # noqa: E402
+#     extract_interview_duration,
+#     count_meaningful_answers,
+#     extract_qa_by_phase,
+#     flatten_transcript,
+#     transform_resume_to_text,
+#     transform_jd_to_text,
+#     evaluate_technical,
+#     evaluate_soft_skills,
+#     get_grouped_technical_skills,
+#     build_pdf,
+#     get_recommendation,
+#     AZURE_OPENAI_CHAT_DEPLOYMENT,
+#     TEMPERATURE,
+#     MAX_TOKENS,
+#     PDF_OUTPUT_DIR,
+# )
+
+AZURE_OPENAI_CHAT_DEPLOYMENT = AZURE_OAI_DEPLOYMENT
+
+
+def flatten_transcript(transcript_data: Dict[str, Any]) -> str:
+    """Compatibility helper for the pre-refactor evaluator API."""
+    if not isinstance(transcript_data, dict):
+        return ""
+
+    for key in ("transcript", "text", "content"):
+        value = transcript_data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+
+    utterances = transcript_data.get("transcription", [])
+    if isinstance(utterances, list):
+        chunks = []
+        for item in utterances:
+            if isinstance(item, dict):
+                text = item.get("text")
+                if isinstance(text, str) and text.strip():
+                    chunks.append(text.strip())
+        return "\n".join(chunks).strip()
+
+    return ""
+
+# # Build the real OpenAI client now (post-import, credentials may be in env)
+# if _OPENAI_MOCK:
+#     # Keep the mock — evaluation functions will return fallback values
+#     openai_client = _mock_openai_instance
+#     _evaluator_module.openai_client = openai_client
+# else:
+#     # Real client — patch it back into the evaluator module so the
+#     # evaluate_technical / evaluate_soft_skills functions use it
+#     from openai import AzureOpenAI as _AzureOpenAI             # noqa: E402
+#     openai_client = _AzureOpenAI(
+#         api_key=os.environ.get("AZURE_OPENAI_CHAT_KEY"),
+#         api_version=os.environ.get("AZURE_OPENAI_CHAT_API_VERSION", "2024-06-01"),
+#         azure_endpoint=os.environ.get("AZURE_OPENAI_CHAT_ENDPOINT"),
+#     )
+#     _evaluator_module.openai_client = openai_client
+#     print(f"[evaluate_direct] ✅ Real AzureOpenAI client configured "
+#           f"(deployment={os.environ.get('AZURE_OPENAI_CHAT_DEPLOYMENT')})")
 
 # ---------------------------------------------------------------------------
 
@@ -196,7 +239,7 @@ def evaluate_from_transcript(
 
         # ── 6. Score technical + soft skills ────────────────────────────────
         technical_result   = evaluate_technical(
-            resume_text, transcription, jd_text, candidate_name,
+            transcription, jd_text, candidate_name,
             interview_quality_flag, ai_questions_text, evaluation_categories,
         )
         soft_skills_result = evaluate_soft_skills(
@@ -210,7 +253,7 @@ def evaluate_from_transcript(
         overall_score = tech_avg * 0.6 + soft_avg * 0.4
 
         # ── 7. Recommendation label ──────────────────────────────────────────
-        rating, _ = _recommendation(overall_score)
+        rating, _ = get_recommendation(overall_score)
 
         tech_strengths  = [s["name"] for s in technical_result   if s["score"] >= 80]
         tech_weaknesses = [s["name"] for s in technical_result   if s["score"] <  40]

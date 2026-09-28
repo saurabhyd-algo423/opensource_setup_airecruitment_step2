@@ -45,9 +45,9 @@ def get_grouped_technical_skills(jd_metadata: Dict[str, Any], recruiter_comments
         return (required[:10] if required else ["General Technical Proficiency"])
 
 
-def evaluate_technical(resume_text: str, interview_transcript: str, job_description: str, candidate_name: str, quality_flag: str = "", ai_questions: str = "", evaluation_categories: list = None) -> list:
+def evaluate_technical(interview_transcript: str, job_description: str, candidate_name: str, quality_flag: str = "", ai_questions: str = "", evaluation_categories: list = None) -> list:
     prompt = prompts.technical_evaluation_prompt(
-        resume_text, interview_transcript, job_description, candidate_name,
+        interview_transcript, job_description, candidate_name,
         quality_flag, ai_questions, evaluation_categories,
     )
 

@@ -18,7 +18,7 @@ from typing import Dict, Optional, Tuple
 from services.blob_storage import upload_pdf, blob_storage_configured
 
 from cosmos_db.evaluations import get_resume, get_jd, save_evaluation, update_resume_state
-from services.evaluation.text_builders import transform_resume_to_text, transform_jd_to_text
+from services.evaluation.text_builders import transform_jd_to_text
 from services.evaluation.quality_checks import (
     extract_interview_duration, extract_qa_by_phase, count_meaningful_answers,
     extract_integrity_events,
@@ -96,7 +96,6 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
             interview_quality_flag = "LOW_ENGAGEMENT"
             logger.warning("[Quality Alert] Low meaningful responses: %s/4", meaningful_answers)
 
-        resume_text = transform_resume_to_text(resume)
         jd_text     = transform_jd_to_text(jd)
 
         metadata       = resume.get("metadata", {})
@@ -128,7 +127,7 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
 
         # Pass quality flag, AI questions, and JD-based categories to technical evaluation
         logger.info("Step 5/9 — scoring technical skills")
-        technical_result = evaluate_technical(resume_text, transcription, jd_text, candidate_name, interview_quality_flag, ai_questions_text, evaluation_categories)
+        technical_result = evaluate_technical(transcription, jd_text, candidate_name, interview_quality_flag, ai_questions_text, evaluation_categories)
         logger.info("Step 6/9 — scoring soft skills")
         soft_skills_result = evaluate_soft_skills(transcription, candidate_name, interview_quality_flag)
 
