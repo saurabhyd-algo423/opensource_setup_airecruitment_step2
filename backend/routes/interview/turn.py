@@ -12,7 +12,6 @@ from services.interview_session import (
     is_role_confirmation_no,
     has_role_confusion,
     is_repeat_request,
-    is_end_interview_request,
     evaluate_candidate_answer,
     get_ai_response,
     stream_gpt_sentences,
@@ -25,19 +24,59 @@ from services.interview_session import (
 from . import interview_bp
 
 
-def _end_interview_now(state: dict, sid: str) -> str:
-    farewell = ("Thank you so much for your time today. It was a real pleasure. "
-                "We will be in touch about next steps. Have a wonderful day!")
+def _end_role_confirmation(state: dict, sid: str) -> str:
+    farewell = "I understand. Our HR will contact you soon. Thank you for your time."
     state["active"] = False
+    state["awaiting_role_confirmation"] = False
     state["transcription"].append({
-        "speaker": "AI",
-        "text": farewell,
+        "speaker":   "AI",
+        "text":      farewell,
         "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
-        "phase": PHASES[state["current_phase"]],
-        "note": "interview_ended",
+        "phase":     PHASES[state["current_phase"]],
+        "note":      "role_confirmation_declined",
     })
     save_turn_async(sid, state)
     return farewell
+
+
+def _role_confirmation_response(state: dict, text: str):
+    """Return the role-confirmation action, or None for normal processing."""
+    expected_role = state.get("job_title", "")
+    if state.get("awaiting_role_confirmation", False):
+        if is_role_confirmation_no(text):
+            return "end"
+        if is_role_confirmation_yes(text):
+            state["awaiting_role_confirmation"] = False
+            state["role_mismatch_confirmed"] = False
+            if PHASES[state["current_phase"]] == "ROLE_CONFIRMATION":
+                state["current_phase"] += 1
+                state["qa_count"] = 0
+                state["phase_start"] = datetime.datetime.now()
+            return "continue"
+
+    if PHASES[state["current_phase"]] != "ROLE_CONFIRMATION":
+        return None
+
+    if is_role_confirmation_no(text) or has_role_confusion(text, expected_role):
+        state["awaiting_role_confirmation"] = True
+        return (
+            f"I understand. This interview is for the role of {expected_role}. "
+            "Would you like to continue with this interview?"
+        )
+
+    if is_role_confirmation_yes(text):
+        state["awaiting_role_confirmation"] = False
+        state["role_mismatch_confirmed"] = False
+        state["current_phase"] += 1
+        state["qa_count"] = 0
+        state["phase_start"] = datetime.datetime.now()
+        return "continue"
+
+    state["awaiting_role_confirmation"] = True
+    return (
+        f"This interview is for the role of {expected_role}. "
+        "Would you like to continue with this interview?"
+    )
 
 
 @interview_bp.route("/api/userResponse", methods=["POST"])
@@ -64,59 +103,12 @@ def api_user_response():
         "phase":     candidate_phase_label,
     })
 
-    if is_end_interview_request(text):
-        farewell = _end_interview_now(state, sid)
+    role_action = _role_confirmation_response(state, text)
+    if role_action == "end":
+        farewell = _end_role_confirmation(state, sid)
         return jsonify({"ai_response": farewell, "interview_ended": True})
-
-    # ── Role confirmation (ROLE_CONFIRMATION phase) ───────────────────────────
-    if PHASES[state["current_phase"]] == "ROLE_CONFIRMATION":
-        expected_role = state.get("job_title", "")
-        spoken_text   = text.strip()
-
-        if state.get("awaiting_role_confirmation", False):
-            if is_role_confirmation_no(spoken_text):
-                farewell = "I understand. Our HR will contact you soon. Thank you for your time."
-                state["active"] = False
-                state["awaiting_role_confirmation"] = False
-                return jsonify({"ai_response": farewell, "interview_ended": True})
-            if is_role_confirmation_yes(spoken_text):
-                state["awaiting_role_confirmation"] = False
-                state["role_mismatch_confirmed"]    = False
-                state["current_phase"] += 1
-                state["qa_count"]      = 0
-                state["phase_start"]   = datetime.datetime.now()
-                ai_text = get_ai_response(state, text)
-                return jsonify({"ai_response": ai_text, "interview_ended": not state["active"]})
-            confirm_q = (f"This interview is for the role of {expected_role}. "
-                         "Would you like to continue with this interview?")
-            return jsonify({"ai_response": confirm_q, "interview_ended": False})
-
-        if is_role_confirmation_no(spoken_text):
-            state["active"] = False
-            farewell = "I understand. Our HR will contact you soon. Thank you for your time."
-            return jsonify({"ai_response": farewell, "interview_ended": True})
-
-        if has_role_confusion(spoken_text, expected_role):
-            state["awaiting_role_confirmation"] = True
-            state["role_mismatch_confirmed"]    = True
-            confirm_q = (f"I understand there might be some confusion. "
-                         f"This interview is for the role of {expected_role}. "
-                         "Would you like to proceed with the interview for this role?")
-            return jsonify({"ai_response": confirm_q, "interview_ended": False})
-
-        if is_role_confirmation_yes(spoken_text):
-            state["awaiting_role_confirmation"] = False
-            state["role_mismatch_confirmed"]    = False
-            state["current_phase"] += 1
-            state["qa_count"]      = 0
-            state["phase_start"]   = datetime.datetime.now()
-            ai_text = get_ai_response(state, text)
-            return jsonify({"ai_response": ai_text, "interview_ended": not state["active"]})
-
-        state["awaiting_role_confirmation"] = True
-        confirm_q = (f"This interview is for the role of {expected_role}. "
-                     "Would you like to continue with this interview?")
-        return jsonify({"ai_response": confirm_q, "interview_ended": False})
+    if role_action and role_action != "continue":
+        return jsonify({"ai_response": role_action, "interview_ended": False})
 
     # ── Repeat-question request ───────────────────────────────────────────────
     if is_repeat_request(text):
@@ -197,11 +189,13 @@ def api_user_response_stream():
             yield f"data: {json.dumps({'type': 'done', 'interview_ended': False})}\n\n"
         return Response(_wait_stream(), content_type="text/event-stream")
 
+    role_confirmation_pending = state.get("awaiting_role_confirmation", False)
+
     # Deduplicate: if this exact text was the last thing we logged, skip it
     last_candidate = next(
         (t for t in reversed(state["transcription"]) if t["speaker"] == "Candidate"), None
     )
-    if last_candidate and last_candidate["text"] == text:
+    if last_candidate and last_candidate["text"] == text and not role_confirmation_pending:
         def _dedup_stream():
             yield f"data: {json.dumps({'type': 'duplicate', 'text': ''})}\n\n"
             yield f"data: {json.dumps({'type': 'done', 'interview_ended': False})}\n\n"
@@ -217,13 +211,28 @@ def api_user_response_stream():
         "phase":     candidate_phase_label,
     })
 
-    if is_end_interview_request(text):
-        farewell = _end_interview_now(state, sid)
+    role_action = _role_confirmation_response(state, text)
+    if role_action == "end":
+        farewell = _end_role_confirmation(state, sid)
 
         def _farewell_stream():
             yield f"data: {json.dumps({'type': 'sentence', 'text': farewell})}\n\n"
             yield f"data: {json.dumps({'type': 'done', 'interview_ended': True})}\n\n"
         return Response(_farewell_stream(), content_type="text/event-stream")
+    if role_action and role_action != "continue":
+        state["transcription"].append({
+            "speaker": "AI",
+            "text": role_action,
+            "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
+            "phase": "ROLE_CONFIRMATION",
+            "note": "role_confirmation_follow_up",
+        })
+        save_turn_async(sid, state)
+
+        def _role_followup_stream():
+            yield f"data: {json.dumps({'type': 'sentence', 'text': role_action})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'interview_ended': False})}\n\n"
+        return Response(_role_followup_stream(), content_type="text/event-stream")
 
     # ── Repeat-question request (SSE) ────────────────────────────────────────
     if is_repeat_request(text):

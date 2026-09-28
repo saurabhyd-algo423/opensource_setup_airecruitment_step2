@@ -52,7 +52,8 @@ def _normalize_text(text: str) -> str:
 
 
 def _contains_any(text: str, patterns: list) -> bool:
-    return any(p in text for p in patterns)
+    return any(re.search(rf"\b{re.escape(p)}\b", text) for p in patterns)
+
 
 
 def is_role_confirmation_yes(text: str) -> bool:
@@ -111,27 +112,6 @@ _REPEAT_PHRASES = [
 def is_repeat_request(text: str) -> bool:
     """Return True if the candidate is asking the AI to repeat its last question."""
     return _contains_any(_normalize_text(text), _REPEAT_PHRASES)
-
-
-_END_INTERVIEW_PHRASES = [
-    "end interview",
-    "end the interview",
-    "stop interview",
-    "stop the interview",
-    "finish interview",
-    "finish the interview",
-    "i am done",
-    "i'm done",
-    "i am finished",
-    "i'm finished",
-    "end the session",
-    "finish the session",
-]
-
-
-def is_end_interview_request(text: str) -> bool:
-    """Return True when the candidate explicitly asks to end the interview."""
-    return _contains_any(_normalize_text(text), _END_INTERVIEW_PHRASES)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

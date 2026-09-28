@@ -114,13 +114,22 @@ CRITICAL SCORING RULES — READ CAREFULLY AND APPLY STRICTLY:{quality_context}
     - Do not require exhaustive detail for credit — correct and specific is enough for a high score
     - "I don't have knowledge of this" or clear evasion → 0-15 points for that skill area
 
-3. SCORE EACH CATEGORY ON ITS OWN MERITS:
-    - Base each category's score on the candidate's actual answers in that area, not on
-      an overall "vibe" of the interview — a candidate can be strong in some areas and
-      weak in others; reflect that rather than flattening every category to the same score.
-    - If the interview as a whole was short or low-engagement, that is already reflected
-      in the quality note above (if present) — do not re-apply an additional independent
-      penalty for interview length or engagement here.
+3. NO EVIDENCE IN TRANSCRIPT (NOT THE SAME AS A BAD ANSWER) — APPLY TO EVERY CATEGORY:
+    - This check is MANDATORY for each and every category you score, with no exceptions.
+      Before assigning a score to ANY category, first check the transcript specifically
+      for that category — do not skip this check even if other categories were well covered.
+    - Ask yourself, for each category one by one: "Did the interviewer ask a question about
+      this, or did the candidate say anything — even briefly — that touches this specific
+      category?" Use the QUESTIONS ASKED BY THE INTERVIEWER list above to confirm.
+    - If the answer is NO for a category, you MUST score that category 0-10 — no exceptions,
+      regardless of how strong the candidate's resume is, how well they did in OTHER
+      categories, or how senior their overall profile seems. Do NOT let a high score in a
+      related or adjacent category carry over to an untested one.
+    - This is different from a wrong or evasive answer (rule 2) — a category with zero
+      transcript coverage is scored 0-10 purely because it was untested in THIS interview,
+      not because the candidate performed poorly.
+    - Do not skip this check for categories that seem "implied" by other answers. If it
+      was not explicitly asked or explicitly answered, it counts as no evidence.
 
 Return ONLY valid JSON in this format:
 {{
