@@ -131,6 +131,21 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
         logger.info("Step 6/9 — scoring soft skills")
         soft_skills_result = evaluate_soft_skills(transcription, candidate_name, interview_quality_flag)
 
+        # ===== DETERMINISTIC QUALITY CAP — enforced in code, not left to the LLM =====
+        # interview_quality_flag above is computed deterministically (duration + meaningful
+        # answer count), not a model judgment call. Previously that flag was only ever passed
+        # into the prompt as a suggestion for the LLM to self-police, which repeatedly proved
+        # unreliable — individual categories kept leaking to moderate/high scores on interviews
+        # with little to no real content, even after multiple prompt-level fixes. This ceiling
+        # can't be talked around by resume content, candidate self-description, or prompt
+        # phrasing, because it isn't a prompt rule — it's plain Python, applied after the
+        # model's response, regardless of what the model returned.
+        if interview_quality_flag in ("SHORT_INTERVIEW", "LOW_ENGAGEMENT"):
+            _QUALITY_CAP = 20
+            technical_result   = [{**s, "score": min(s["score"], _QUALITY_CAP)} for s in technical_result]
+            soft_skills_result = [{**s, "score": min(s["score"], _QUALITY_CAP)} for s in soft_skills_result]
+            logger.warning("[Quality Cap] %s — capped all scores at %s", interview_quality_flag, _QUALITY_CAP)
+
         tech_avg = sum(s["score"] for s in technical_result) / len(technical_result) if technical_result else 0
         soft_avg = sum(s["score"] for s in soft_skills_result) / len(soft_skills_result) if soft_skills_result else 0
         overall_score = (tech_avg * 0.6 + soft_avg * 0.4)
