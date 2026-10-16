@@ -1,8 +1,12 @@
 # Virtual environment
 venv/
 env/
+**/node_modules/
+frontend/static/dist/
 .env
 .env.*
+**/.env
+**/.env.*
 
 # Python caches
 __pycache__/

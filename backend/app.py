@@ -71,6 +71,7 @@ def create_app() -> Flask:
     _base = os.path.dirname(__file__)   # → .../project/backend
 
     template_candidates = [
+        os.path.join(_base, "..", "frontend", "static", "dist"),
         os.path.join(_base, "..", "frontend", "templates"),
         os.path.join(_base, "..", "frontend", "app", "dist"),
         os.path.join(_base, "..", "frontend", "app"),

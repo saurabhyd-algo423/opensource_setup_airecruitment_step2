@@ -1,4 +1,14 @@
-# Use official Python runtime as a parent image
+FROM node:22-alpine AS frontend-build
+
+WORKDIR /app/frontend/app
+
+COPY frontend/app/package.json frontend/app/package-lock.json ./
+RUN npm ci
+
+COPY frontend/app/ ./
+RUN npm run build
+
+FROM python:3.10-slim
 FROM python:3.10-slim
 
 # Set environment variables
@@ -23,13 +33,16 @@ COPY requirements.txt .
 RUN sed -i 's/=\([0-9]\)/==\1/g' requirements.txt
 
 # Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    -r requirements.txt
 
 # Copy the backend code
 COPY backend/ ./backend/
 
 # Copy the frontend code (served by the backend Flask app)
 COPY frontend/ ./frontend/
+COPY --from=frontend-build /app/frontend/static/dist/ ./frontend/static/dist/
 
 # Expose port 5000 (Flask default)
 EXPOSE 5000
