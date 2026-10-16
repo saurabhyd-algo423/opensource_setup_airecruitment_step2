@@ -235,16 +235,47 @@ curl -X POST http://localhost:5000/api/startInterview \
 
 ## Run with Docker
 
-Run from the **root directory** of the repository:
+The Docker image builds the React/Vite frontend and serves it through Flask,
+so the complete app uses one host port: **5000**. Run these commands from the
+repository root. Create `backend/.env` from `backend/.env.example` and fill in
+the service settings first:
 
 ```bash
 docker build -t algo-interviewer .
-docker run -p 5000:5000 --env-file .env algo-interviewer
+docker run --rm --name algo-interviewer \
+  --env-file backend/.env \
+  -p 5000:5000 \
+  algo-interviewer
 ```
 
-The image is Python 3.10-slim; it installs `requirements.txt`, copies in
-`backend/` and `frontend/`, and runs `python app.py` from inside `backend/`
-so relative paths to the frontend resolve correctly.
+Open **http://localhost:5000**. The same port serves the interview UI, API,
+Socket.IO, and the Silero VAD WebSocket. No separate Vite server is needed
+when testing the Docker image. For local development with hot reload, use the
+two-terminal steps above instead: Vite runs on **5173** and proxies API and
+WebSocket traffic to Flask on **5000**.
+
+The Dockerfile uses a Node build stage for the frontend and a Python 3.10-slim
+runtime stage. It installs PyTorch from the CPU wheel index because this
+application uses Silero's ONNX inference path rather than GPU inference.
+Docker reads secrets from `backend/.env` at container startup; the env file is
+excluded from the image.
+
+### Build for Azure Container Apps
+
+Azure Container Apps requires a `linux/amd64` image. On Apple Silicon, build
+for that platform explicitly, then push the registry tag:
+
+```bash
+docker buildx build --platform linux/amd64 \
+  -t algo-interviewer:latest \
+  -t dockerhubalgo/algo-interviewer:20261016 \
+  --load .
+docker push dockerhubalgo/algo-interviewer:20261016
+```
+
+Replace `20261016` with a new version tag, then configure Azure Container Apps
+to use `dockerhubalgo/algo-interviewer:20261016`. The container listens on port
+**5000**; configure the Container App ingress target port as `5000`.
 
 ## Key API Endpoints
 
