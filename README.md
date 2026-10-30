@@ -1,4 +1,4 @@
-### Branch: new-backend-frontend. V2 production code (React frontend + anti-cheating). Deployed on Azure. See BRANCHES.md.
+### Branch: production-code-v2. V2 production code (React frontend + anti-cheating). Deployed on Azure. See BRANCHES.md.
 # Algo AI-Based Recruiting — Step 2 (Custom UI)
 
 An AI-driven interview platform: a candidate talks to a live, AI-generated
