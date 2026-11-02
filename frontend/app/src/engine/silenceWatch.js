@@ -316,9 +316,11 @@ export function attachSilenceWatch(engine) {
     engine.STATE = 'listening'; engine.wasInterrupt = true;
     engine.stopWordTicker();
     engine._stopSilenceWatch();
-    engine.avatarSynth.stopSpeakingAsync()
-      .then(() => console.log(`[Interrupt] ${eventType} — stopped at word ~${engine.currentWordIdx}, ${msIntoAiTurn}ms into AI turn`))
-      .catch(() => { });
+    if (engine.tts) engine.tts.cancel();
+    engine._speechQueue = [];
+    engine._speechPending = 0;
+    console.log(`[Interrupt] ${eventType} — stopped at word ~${engine.currentWordIdx}, ${msIntoAiTurn}ms into AI turn`);
+
     engine.setSnapshot({ subtitleText: '' });
     engine.showMicPill('listening');
     engine.setStatus('Listening…', 'active');

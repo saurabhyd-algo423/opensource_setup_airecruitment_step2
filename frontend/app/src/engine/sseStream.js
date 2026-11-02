@@ -69,26 +69,12 @@ export function attachSseStream(engine) {
                 engine._speechQueue.push(data.text);
                 engine._speechPending++;
                 console.log('[Stream] InterruptPhrase:', data.text.slice(0, 80));
-                engine.avatarSynth.speakTextAsync(
-                  data.text,
-                  () => { /* accepted */ },
-                  err => {
-                    console.error('[TTS InterruptPhrase]', err);
-                    engine._speechPending = Math.max(0, engine._speechPending - 1);
-                  }
-                );
+                engine.tts.enqueue(data.text);
               } else if (data.type === 'sentence' && data.text) {
                 engine._speechQueue.push(data.text);
                 engine._speechPending++;
                 console.log('[Stream] Sentence:', data.text.slice(0, 50));
-                engine.avatarSynth.speakTextAsync(
-                  data.text,
-                  () => { /* TTS accepted — TurnStart/TurnEnd will handle state */ },
-                  err => {
-                    console.error('[TTS Stream]', err);
-                    engine._speechPending = Math.max(0, engine._speechPending - 1);
-                  }
-                );
+                engine.tts.enqueue(data.text);
               } else if (data.type === 'tts_still_playing' || data.type === 'duplicate') {
                 /* Server told us to ignore this input — do nothing, stay listening */
                 console.log('[Stream] Ignored:', data.type);

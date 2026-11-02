@@ -8,6 +8,7 @@ import { attachSilenceWatch } from './silenceWatch.js';
 import { attachSseStream } from './sseStream.js';
 import { attachIntegrityMonitor } from './integrityMonitor.js';
 import { attachTabLockdown } from './tabLockdown.js';
+import { TtsPlayer } from './ttsPlayer.js';
 
 const CONNECTION_STORAGE_KEY = 'interview_conn_id';
 export const RESUME_ID_STORAGE_KEY = 'interview_resume_id';
@@ -35,7 +36,8 @@ export class InterviewEngine {
     this._listeners = new Set();
 
     // ── runtime config (was server-templated CFG; now fetched from /api/config) ──
-    this.cfg = { avatarCharacter: '', avatarStyle: '', ttsVoice: '', speechRegion: '' };
+    this.cfg = { ttsVoice: '', speechRegion: '' };
+    this.tts = null;
 
     // ── UI snapshot React renders from ──
     this.snapshot = {
@@ -178,8 +180,6 @@ export class InterviewEngine {
       const cfg = await this.api.getConfig();
       if (!cfg.error) {
         this.cfg = {
-          avatarCharacter: cfg.avatar_character,
-          avatarStyle: cfg.avatar_style,
           ttsVoice: cfg.tts_voice,
           speechRegion: cfg.speech_region,
         };
@@ -195,7 +195,88 @@ export class InterviewEngine {
         this._prefetchedToken = t;
         console.log('[Prefetch] Speech token cached, expiresAt:', new Date(t.expiresAt).toISOString());
       }
-    } catch (_) { /* setupAvatar() will fetch a fresh one if this failed */ }
+    } catch (_) { /* _initSpeechConfig() will fetch a fresh one if this failed */ }
+  }
+
+  _ensureTtsPlayer() {
+    if (this.tts) return this.tts;
+    this.tts = new TtsPlayer({
+      speechCfg: this.speechCfg,
+      voice: this.cfg.ttsVoice,
+      onSentenceStart: (text) => this.onAiSentenceStart(text),
+      onSentenceEnd: (text) => this.onAiSentenceEnd(text),
+    });
+    return this.tts;
+  }
+
+  async _initSpeechConfig() {
+    this.showOverlay('Fetching speech token…');
+    const cached = this._prefetchedToken;
+    const cachedIsFresh = cached && !cached.error && cached.expiresAt && (cached.expiresAt - Date.now() > 30000);
+    const tok = cachedIsFresh ? cached : await this.api.getSpeechToken(true);
+    this._prefetchedToken = null;
+    if (tok.error) throw new Error(tok.error);
+
+    this.speechCfg = window.SpeechSDK.SpeechConfig.fromAuthorizationToken(tok.token, this.cfg.speechRegion);
+    this.speechCfg.speechSynthesisVoiceName = this.cfg.ttsVoice || 'en-US-JennyMultilingualNeural';
+    this.speechCfg.speechRecognitionLanguage = 'en-US';
+
+    if (this.tts) {
+      this.tts.speechCfg = this.speechCfg;
+      this.tts.voice = this.cfg.ttsVoice || 'en-US-JennyMultilingualNeural';
+    }
+  }
+
+  onAiSentenceStart(text) {
+    this.STATE = 'speaking';
+    this._aiSpeechStartMs = Date.now();
+    this.showMicPill('speaking');
+    this.setStatus('AI speaking…', 'active');
+    if (text) {
+      this.setSnapshot({ subtitleText: text });
+    } else if (this._isStreamingMode && this._speechQueue.length > 0) {
+      this.setSnapshot({ subtitleText: this._speechQueue[0] });
+    }
+  }
+
+  onAiSentenceEnd(_text) {
+    this.stopWordTicker();
+    this.currentWordIdx = 0;
+    this.setSnapshot({ subtitleText: '' });
+
+    /* Streaming mode: pop finished sentence from queue */
+    if (this._isStreamingMode) {
+      if (this._speechQueue.length > 0) this._speechQueue.shift();
+      this._speechPending = Math.max(0, this._speechPending - 1);
+    }
+
+    /* Legacy speakText promise (used for greeting) */
+    if (this._avatarSpeechResolve) {
+      const _res = this._avatarSpeechResolve;
+      this._avatarSpeechResolve = null;
+      _res();
+      if (this.STATE === 'done' || this._finishCalled) return;
+    }
+
+    if (this.STATE === 'speaking') {
+      if (this._isStreamingMode) {
+        /* Wait until ALL sentences are done AND stream has ended */
+        if (this._streamComplete && this._speechPending <= 0) {
+          this._isStreamingMode = false;
+          if (this._interviewEndedFlag && !this._finishCalled) {
+            this.finishInterview();
+          } else {
+            this.wasInterrupt = false;
+            this.goListening(true);
+          }
+        }
+        /* Otherwise more sentences are queued — player auto-plays next */
+      } else {
+        /* Non-streaming mode (single speak) */
+        this.wasInterrupt = false;
+        this.goListening(true);
+      }
+    }
   }
 
   /* ════════════════════════════════════════════════════════════════════
@@ -295,6 +376,8 @@ export class InterviewEngine {
    * with the same candidate ID that triggered the conflict. */
   retryStartInterviewFromConflict() {
     this.closeConflictModal();
+    const tts = this._ensureTtsPlayer();
+    tts.unlock().catch(err => console.warn('[TTS] unlock error on conflict retry:', err));
     return this.startInterview(this._lastResumeId || '');
   }
 
@@ -313,7 +396,7 @@ export class InterviewEngine {
     if (dotCls === 'listening') {
       this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'Listening — speak anytime', micPartial: partialText || '' });
     } else if (dotCls === 'speaking') {
-      this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'Avatar speaking — just talk to interrupt', micPartial: partialText || '' });
+      this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'AI speaking — just talk to interrupt', micPartial: partialText || '' });
     } else if (dotCls === 'thinking') {
       this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'Processing…', micPartial: '' });
     } else {
@@ -385,6 +468,10 @@ export class InterviewEngine {
     this._lockdownEnterFullscreen().catch(err =>
       console.warn('[Lockdown] Fullscreen request on consent confirm:', err)
     );
+
+    // Unlock Web Audio context in the direct user click gesture
+    const tts = this._ensureTtsPlayer();
+    tts.unlock().catch(err => console.warn('[TTS] unlock error on consent confirm:', err));
 
     this.startInterview(resumeId);
   }
@@ -458,27 +545,21 @@ export class InterviewEngine {
         console.warn('[Lockdown] Fullscreen request after confirmed start:', err);
       });
 
-      // Avatar config comes from Cosmos DB resume metadata with lowercase keys:
-      // { avatar_character, avatar_style, tts_voice }
-      if (data.avatar && data.avatar.avatar_character) {
-        // Azure TTS Avatar SDK is case-sensitive: "lisa" fails silently, "Lisa" works.
-        // Normalise to Title Case (first letter upper, rest lower) for every character name.
-        const raw = data.avatar.avatar_character;
-        this.cfg.avatarCharacter = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
-        if (data.avatar.avatar_style) this.cfg.avatarStyle = data.avatar.avatar_style;
-        if (data.avatar.tts_voice) this.cfg.ttsVoice = data.avatar.tts_voice;
-        console.log('[Avatar] Config loaded from Cosmos DB:',
-          this.cfg.avatarCharacter, this.cfg.avatarStyle, this.cfg.ttsVoice);
+      if (data.avatar && data.avatar.tts_voice) {
+        this.cfg.ttsVoice = data.avatar.tts_voice;
+        console.log('[TTS] Voice loaded from Cosmos DB:', this.cfg.ttsVoice);
       } else {
-        console.warn('[Avatar] No avatar metadata in Cosmos DB response — using .env defaults:',
-          this.cfg.avatarCharacter, this.cfg.avatarStyle, this.cfg.ttsVoice);
+        console.log('[TTS] Using default/env voice:', this.cfg.ttsVoice || 'en-US-JennyMultilingualNeural');
       }
 
       this.showOverlay('Requesting microphone access…');
       /* Release setup mic stream if user pre-enabled it — buildAudioPipeline will re-acquire */
       if (this.setupMicStream) { this.setupMicStream.getTracks().forEach(t => t.stop()); this.setupMicStream = null; }
       await this.buildAudioPipeline();
-      await this.setupAvatar();
+
+      await this._initSpeechConfig();
+      const tts = this._ensureTtsPlayer();
+      await tts.unlock();
       this.setupRecognizer();
 
       /* ── Transition: setup → interview ── */
@@ -535,10 +616,13 @@ export class InterviewEngine {
       this._startTokenRefresh();   // proactive 8-min token renewal — prevents STT auth expiry
 
       if (data.greeting) {
-        this.setStatus('Avatar speaking…', 'active');
-        await this.speakText(data.greeting);
+        this.setStatus('AI speaking…', 'active');
+        await this.tts.speak(data.greeting);
+        if (this.STATE !== 'listening' && this.STATE !== 'done') {
+          this.goListening(true);
+        }
       } else {
-        this.goListening();
+        this.goListening(true);
       }
 
     } catch (e) {
@@ -567,7 +651,9 @@ export class InterviewEngine {
   async endInterview() {
     if (!confirm('End the interview now?')) return;
     if (this.STATE === 'speaking') {
-      try { await this.avatarSynth.stopSpeakingAsync(); } catch (_) { }
+      if (this.tts) this.tts.cancel();
+      this._speechQueue = [];
+      this._speechPending = 0;
     }
     this.STATE = 'thinking';
     await this.handleUserInput('end interview');
@@ -636,10 +722,11 @@ export class InterviewEngine {
     try { if (this.audioCtx) { this.audioCtx.close(); this.audioCtx = null; } } catch (_) { }
     if (this.micStream) { this.micStream.getTracks().forEach(t => t.stop()); this.micStream = null; }
 
-    /* ── 6. Release avatar connection (fire-and-forget, silent) ─────────── */
-    if (this.clientId) this.api.releaseClient(this.clientId);
-    if (this.avatarSynth) { try { this.avatarSynth.close(); } catch (_) { } this.avatarSynth = null; }
-    this.avatarPC = null;
+    /* ── 6. Dispose TTS player (fire-and-forget, silent) ─────────────────── */
+    if (this.tts) {
+      try { this.tts.dispose(); } catch {}
+      this.tts = null;
+    }
 
     /* ── 7. Background saves — all silent, no UI updates ────────────────────
             Runs async without await so the UI is never blocked.
