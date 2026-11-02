@@ -1,5 +1,5 @@
-// SubtitleDisplay.jsx — live captions for whatever the AI avatar is currently
-// speaking (text streamed in via avatarSession.js / sseStream.js).
+// SubtitleDisplay.jsx — live captions for whatever the AI is currently
+// speaking (text streamed in via sseStream.js).
 export default function SubtitleDisplay({ snapshot }) {
   return (
     <div id="subtitle-container">

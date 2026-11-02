@@ -12,7 +12,6 @@ export function useInterviewEngine() {
   if (!engineRef.current) engineRef.current = new InterviewEngine();
   const engine = engineRef.current;
 
-  const avatarVideoRef = useRef(null);
   const camVideoRef = useRef(null);
   const setupCamVideoRef = useRef(null);
   const recCanvasRef = useRef(null);
@@ -21,7 +20,6 @@ export function useInterviewEngine() {
 
   useEffect(() => {
     engine.attachRefs({
-      avatarVideo: avatarVideoRef,
       camVideo: camVideoRef,
       setupCamVideo: setupCamVideoRef,
       recCanvas: recCanvasRef,
@@ -31,7 +29,7 @@ export function useInterviewEngine() {
 
   return {
     snapshot,
-    refs: { avatarVideoRef, camVideoRef, setupCamVideoRef, recCanvasRef },
+    refs: { camVideoRef, setupCamVideoRef, recCanvasRef },
     actions: {
       requestStartInterview: (resumeId) => engine.requestStartInterview(resumeId),
       confirmConsent: () => engine.confirmConsent(),

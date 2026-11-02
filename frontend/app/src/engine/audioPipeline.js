@@ -67,6 +67,26 @@ export function attachAudioPipeline(engine) {
     comp.threshold.value = -24; comp.knee.value = 10;
     comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.1;
 
+    /* ── Mic level for the BotPanel volume meter (tap off the source, does
+       not alter the VAD/STT chain) ── */
+    const micAnalyser = engine.audioCtx.createAnalyser();
+    micAnalyser.fftSize = 256;
+    micAnalyser.smoothingTimeConstant = 0.4;
+    src.connect(micAnalyser);
+    engine._micAnalyser = micAnalyser;
+    engine._micLevelIv = setInterval(() => {
+      try {
+        const buf = new Float32Array(micAnalyser.frequencyBinCount);
+        micAnalyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { sum += buf[i] * buf[i]; }
+        const rms = Math.sqrt(sum / buf.length);
+        /* 0-100 scale, tuned so normal speech lights up the meter */
+        const level = Math.round(Math.min(100, rms * 220));
+        engine.setSnapshot({ micLevel: level });
+      } catch (_) { /* best-effort only */ }
+    }, 100);
+
     // vite.config.js sets base: '/static/dist/' so the build matches where Flask
     // serves it from — a hardcoded '/vad-processor.js' 404s in both dev and prod.
     await engine.audioCtx.audioWorklet.addModule(`${import.meta.env.BASE_URL}vad-processor.js`);

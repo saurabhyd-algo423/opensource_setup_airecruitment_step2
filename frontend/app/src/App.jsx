@@ -1,5 +1,5 @@
 import { useInterviewEngine } from './hooks/useInterviewEngine';
-import AvatarPanel from './components/AvatarPanel';
+import BotPanel from './components/BotPanel';
 import CandidatePipVideo from './components/CandidatePipVideo';
 import RecordingBadge from './components/RecordingBadge';
 import RecordingCanvas from './components/RecordingCanvas';
@@ -30,7 +30,20 @@ export default function App() {
 
   return (
     <>
-      <AvatarPanel snapshot={snapshot} avatarVideoRef={refs.avatarVideoRef} />
+      <BotPanel
+        state={
+          snapshot.micDotClass === 'speaking'
+            ? 'speaking'
+            : snapshot.micDotClass === 'listening'
+            ? 'listening'
+            : snapshot.micDotClass === 'thinking'
+            ? 'thinking'
+            : 'idle'
+        }
+        micLevel={snapshot.micLevel ?? 0}
+        text=""
+        speaker="ai"
+      />
       <CandidatePipVideo snapshot={snapshot} camVideoRef={refs.camVideoRef} />
       <RecordingBadge snapshot={snapshot} />
       <RecordingCanvas recCanvasRef={refs.recCanvasRef} />

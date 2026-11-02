@@ -1,6 +1,5 @@
 import { interviewApi } from '../api/interviewApi.js';
 import { PHASES } from './constants.js';
-import { attachAvatarSession } from './avatarSession.js';
 import { attachSttRecognizer } from './sttRecognizer.js';
 import { attachAudioPipeline } from './audioPipeline.js';
 import { attachMediaRecorderModule } from './mediaRecorderModule.js';
@@ -32,7 +31,7 @@ export class InterviewEngine {
     this.api = interviewApi;
 
     // ── refs to DOM nodes React mounts (video/canvas elements) ──
-    this.refs = { avatarVideo: null, camVideo: null, setupCamVideo: null, recCanvas: null };
+    this.refs = { camVideo: null, setupCamVideo: null, recCanvas: null };
     this._listeners = new Set();
 
     // ── runtime config (was server-templated CFG; now fetched from /api/config) ──
@@ -45,11 +44,10 @@ export class InterviewEngine {
       statusText: 'Not started', statusClass: '',
       timerText: '30:00', timerVisible: false,
       phaseBarVisible: false, phaseName: 'GREETING', phasePct: 0,
-      micPillVisible: false, micDotClass: '', micText: '', micPartial: '', micPipActive: false,
+      micPillVisible: false, micDotClass: '', micText: '', micPartial: '', micPipActive: false, micLevel: 0,
       overlayVisible: false, overlayMsg: '',
       subtitleText: '',
       recBadgeVisible: false,
-      avatarVideoVisible: false,
       candidatePipVisible: false,
       endBtnVisible: false,
       camOn: false, micOn: false,
@@ -76,8 +74,6 @@ export class InterviewEngine {
     this.sessionId = null;
     this.connectionId = null;   // per-tab identity for the single-device lock (sessionStorage-backed)
     this._reconnectToastTimer = null;
-    this.clientId = null;
-    this.avatarSynth = null;
     this.speechCfg = null;
     this.recognizer = null;
     this.audioCtx = null;
@@ -87,10 +83,8 @@ export class InterviewEngine {
     this.camOn = false;
     this.micOn = false;
     this.setupMicStream = null;
-    this.avatarPC = null;
     this._setupDeviceErrors = { camera: null, microphone: null };
 
-    this.currentWordIdx = 0;
     this.wordTicker = null;
     this.wasInterrupt = false;
     this.lastSubmittedText = '';
@@ -98,7 +92,6 @@ export class InterviewEngine {
     this.timerIv = null;
     this.pollIv = null;
     this.startEpoch = null;
-    this.currentSubtitleSentences = [];
 
     this._bgSaveIv = null;
     this._sessionTs = null;
@@ -152,7 +145,6 @@ export class InterviewEngine {
 
     // ── mix in the ported behavior modules ──
     Object.assign(this,
-      attachAvatarSession(this),
       attachSttRecognizer(this),
       attachAudioPipeline(this),
       attachMediaRecorderModule(this),
@@ -173,6 +165,15 @@ export class InterviewEngine {
   setSnapshot(partial) {
     this.snapshot = { ...this.snapshot, ...partial };
     for (const fn of this._listeners) fn(this.snapshot);
+  }
+
+  /* The avatar word-ticker no longer exists; this stub keeps callers
+     (silenceWatch.js) from throwing while remaining a harmless no-op. */
+  stopWordTicker() {
+    if (this.wordTicker) {
+      clearInterval(this.wordTicker);
+      this.wordTicker = null;
+    }
   }
 
   async _loadConfig() {
@@ -241,7 +242,6 @@ export class InterviewEngine {
 
   onAiSentenceEnd(_text) {
     this.stopWordTicker();
-    this.currentWordIdx = 0;
     this.setSnapshot({ subtitleText: '' });
 
     /* Streaming mode: pop finished sentence from queue */
@@ -250,7 +250,7 @@ export class InterviewEngine {
       this._speechPending = Math.max(0, this._speechPending - 1);
     }
 
-    /* Legacy speakText promise (used for greeting) */
+    /* Legacy TTS promise (used for greeting) */
     if (this._avatarSpeechResolve) {
       const _res = this._avatarSpeechResolve;
       this._avatarSpeechResolve = null;
@@ -588,9 +588,8 @@ export class InterviewEngine {
 
       this.hideOverlay();
 
-      /* Start composited recording after a short delay so the avatar's
-         WebRTC video and audio tracks are fully established before we
-         try to tap them. Without this, srcObject may have no audio tracks yet. */
+      /* Start composited recording after a short delay so the TTS player's
+         audio graph is fully unlocked before we tap its output stream. */
       setTimeout(() => this.startRecording(), 1500);
 
       /* ── Session resumption handling ── */
@@ -721,6 +720,8 @@ export class InterviewEngine {
     try { if (this.pushStream) { this.pushStream.close(); this.pushStream = null; } } catch (_) { }
     try { if (this.audioCtx) { this.audioCtx.close(); this.audioCtx = null; } } catch (_) { }
     if (this.micStream) { this.micStream.getTracks().forEach(t => t.stop()); this.micStream = null; }
+    if (this._micLevelIv) { clearInterval(this._micLevelIv); this._micLevelIv = null; }
+    this._micAnalyser = null;
 
     /* ── 6. Dispose TTS player (fire-and-forget, silent) ─────────────────── */
     if (this.tts) {

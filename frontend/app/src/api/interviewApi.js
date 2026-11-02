@@ -24,13 +24,6 @@ export const interviewApi = {
   getSpeechToken: (force = false) =>
     getJson(force ? '/api/getSpeechToken?force=1' : '/api/getSpeechToken'),
 
-  getIceToken: () => getJson('/api/getIceToken'),
-
-  connectAvatar: (body) => postJson('/api/connectAvatar', body),
-
-  releaseClient: (client_id) =>
-    postJson('/api/releaseClient', { client_id }).catch(() => {}),
-
   startInterview: async (resume_id, connection_id, consent_timestamp) => {
     const res = await fetch('/api/startInterview', {
       method: 'POST',

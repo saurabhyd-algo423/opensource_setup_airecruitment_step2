@@ -89,7 +89,7 @@ export function attachSilenceWatch(engine) {
     engine.STATE = 'thinking';
     engine._stopSilenceWatch();
     engine.showMicPill('thinking');
-    engine.setStatus('Avatar thinking…', '');
+    engine.setStatus('AI thinking…', '');
 
     await engine._processSSEStream('/api/aiInterruptStream', {
       session_id: engine.sessionId,
@@ -279,7 +279,7 @@ export function attachSilenceWatch(engine) {
     engine._nudgeInFlight = true;
     engine._stopSilenceWatch();
     engine.submitLock = true; engine.STATE = 'thinking'; engine.showMicPill('thinking');
-    engine.setStatus('Avatar thinking…', '');
+    engine.setStatus('AI thinking…', '');
 
     console.log(`[Nudge] Firing type=${nudgeType} text="${(candidateText || '').slice(0, 40)}"`);
 

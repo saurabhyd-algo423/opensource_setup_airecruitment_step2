@@ -1,5 +1,5 @@
 /**
- * mediaRecorderModule.js — composites avatar + candidate video/audio into one
+ * mediaRecorderModule.js — composites candidate video + AI voice into one
  * recording, periodic background transcription saves, and the emergency-save
  * paths (tab hidden / hard close). Ported from interview.js's
  * `_buildRecordingStream()` / `startRecording()` / `_startBackgroundSaves()` /
