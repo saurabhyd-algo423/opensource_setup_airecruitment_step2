@@ -72,6 +72,11 @@ export class TtsPlayer {
     try {
       this.audioCtx = new AudioContextClass();
       this.gainNode = this.audioCtx.createGain();
+      /* Play the AI voice slightly below unity so speakers don't blast audio
+         that the mic can re-pick up as echo (which STT would treat as
+         candidate speech during STATE === 'speaking' → false barge-in).
+         STT push stream stays fully open; nothing is gated or muted. */
+      this.gainNode.gain.value = 0.85;
       this.mediaStreamDest = this.audioCtx.createMediaStreamDestination();
 
       // Connect gain to speakers and to the MediaStream destination.
