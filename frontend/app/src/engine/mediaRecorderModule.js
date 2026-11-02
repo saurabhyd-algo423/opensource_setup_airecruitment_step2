@@ -9,20 +9,17 @@ export function attachMediaRecorderModule(engine) {
   function _buildRecordingStream() {
     /*
      * VIDEO : candidate camera (mirrored, 1280x720 canvas @ 30 fps)
-     * AUDIO : candidate mic  +  avatar voice  — both mixed together
+     * AUDIO : candidate mic  +  AI voice (TTS) — both mixed together
      *
-     * HOW AVATAR AUDIO IS CAPTURED
-     * The avatar runs over WebRTC. pc.ontrack adds every incoming track
-     * (video + audio) to avatarVideoEl.srcObject (a MediaStream).
-     * We tap the audio tracks from that MediaStream using
-     *   AudioContext.createMediaStreamSource(avatarStream)
-     * and mix them with the candidate mic into one MediaStreamDestination.
-     * createMediaElementSource() does NOT work on WebRTC <video> elements.
+     * HOW AI VOICE IS CAPTURED
+     * The TTS player (TtsPlayer) runs its own AudioContext and feeds the AI
+     * voice into a MediaStreamDestination exposed via engine.tts.getOutputStream().
+     * We wrap that stream with recAudioCtx.createMediaStreamSource() and mix
+     * it with the candidate mic into one MediaStreamDestination.
      */
     const canvas = engine.refs.recCanvas?.current;
     const ctx = canvas.getContext('2d');
     const camEl = engine.refs.camVideo?.current;
-    const avatarEl = engine.refs.avatarVideo?.current;
     const W = canvas.width;   /* 1280 */
     const H = canvas.height;  /* 720  */
 
@@ -74,7 +71,7 @@ export function attachMediaRecorderModule(engine) {
     drawFrame();
     engine.canvasDrawLoop = requestAnimationFrame(rAFDraw);
 
-    /* 2. Audio mixing: candidate mic + avatar voice */
+    /* 2. Audio mixing: candidate mic + AI voice (TTS) */
     engine.recAudioCtx = new AudioContext({ sampleRate: 48000 });
     engine.recDestination = engine.recAudioCtx.createMediaStreamDestination();
 
@@ -94,42 +91,40 @@ export function attachMediaRecorderModule(engine) {
       console.warn('[Recorder] No mic audio tracks');
     }
 
-    /* B. Avatar audio — tap WebRTC audio tracks from avatarEl.srcObject.
-       We route through AudioContext so we can mix, and also reconnect to
-       recAudioCtx.destination so the user still hears the avatar normally. */
-    function _connectAvatarAudio() {
-      const avatarStream = avatarEl ? avatarEl.srcObject : null;
-      if (!(avatarStream instanceof MediaStream)) return false;
-      const audioTracks = avatarStream.getAudioTracks();
+    /* B. AI voice — tap the TTS player's recording output stream.
+       TtsPlayer keeps its own AudioContext (this.audioCtx) and feeds the AI
+       voice into a MediaStreamDestination exposed via getOutputStream().
+       That stream lives on a *different* AudioContext than recAudioCtx, so we
+       wrap it with recAudioCtx.createMediaStreamSource() (the browser
+       resamples if sample rates differ) and mix it into recDestination along
+       with the mic. We deliberately do NOT connect anything to
+       recAudioCtx.destination here: the recording mix must never play to the
+       speakers — the TTS player already routes the same voice to speakers
+       through its own graph, so connecting here would double it. */
+    function _connectTtsVoice() {
+      const ttsStream = engine.tts?.getOutputStream?.();
+      if (!(ttsStream instanceof MediaStream)) return false;
+      const audioTracks = ttsStream.getAudioTracks();
       if (audioTracks.length === 0) return false;
       try {
-        const avatarAudioOnly = new MediaStream(audioTracks);
-        const avatarSrc = engine.recAudioCtx.createMediaStreamSource(avatarAudioOnly);
-        const avatarGain = engine.recAudioCtx.createGain();
-        avatarGain.gain.value = 1.0;
-        avatarSrc.connect(avatarGain);
-        avatarGain.connect(engine.recDestination);          /* into recording */
-        avatarGain.connect(engine.recAudioCtx.destination); /* to speakers — still audible */
-        console.log('[Recorder] Avatar audio connected (' + audioTracks.length + ' track/s)');
+        const ttsSrc = engine.recAudioCtx.createMediaStreamSource(ttsStream);
+        const ttsGain = engine.recAudioCtx.createGain();
+        ttsGain.gain.value = 1.0;
+        ttsSrc.connect(ttsGain);
+        ttsGain.connect(engine.recDestination);
+        console.log('[Recorder] AI voice connected (' + audioTracks.length + ' track/s)');
         return true;
       } catch (e) {
-        console.warn('[Recorder] Avatar audio connect failed:', e.message);
+        console.warn('[Recorder] AI voice connect failed:', e.message);
         return false;
       }
     }
 
-    /* Try immediately; avatar tracks may already be present */
-    if (!_connectAvatarAudio()) {
-      /* Tracks sometimes arrive a few seconds after video — retry every 500 ms */
-      let _attempts = 0;
-      const _retryId = setInterval(() => {
-        _attempts++;
-        if (_connectAvatarAudio() || _attempts >= 16) {
-          clearInterval(_retryId);
-          if (_attempts >= 16)
-            console.warn('[Recorder] Avatar audio never arrived — mic-only recording');
-        }
-      }, 500);
+    /* Connect immediately if the TTS graph is already unlocked. The
+       MediaStreamDestination track persists once created, so a single
+       connection captures every sentence that plays after recording starts. */
+    if (!_connectTtsVoice()) {
+      console.warn('[Recorder] No TTS output stream yet — recording will be mic-only until the TTS player unlocks');
     }
 
     /* 3. Combine canvas video + mixed audio */
@@ -151,7 +146,7 @@ export function attachMediaRecorderModule(engine) {
       /* ── Choose best codec ───────────────────────────────────────────
          Priority: vp9 (better quality) → vp8 (wider support) → default.
          We explicitly set BOTH video AND audio bitrates.
-         audioBitsPerSecond:128000  → 128 kbps Opus — clear speech + avatar audio
+         audioBitsPerSecond:128000  → 128 kbps Opus — clear speech + AI voice
          videoBitsPerSecond:5000000 → 5 Mbps VP8/VP9 — eliminates pixel breakup    */
       const codecPrefs = [
         { mimeType: 'video/webm;codecs=vp9,opus', vbr: 5_000_000, abr: 128_000 },
