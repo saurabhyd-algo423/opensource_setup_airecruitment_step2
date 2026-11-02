@@ -55,9 +55,11 @@
 .bot-panel--speaking .bot-ring {
   animation: bot-pulse 2.4s ease-out infinite;
 }
+
 .bot-panel--speaking .bot-ring--2 {
   animation-delay: 0.8s;
 }
+
 .bot-panel--speaking .bot-ring--3 {
   animation-delay: 1.6s;
 }
@@ -67,10 +69,12 @@
   opacity: 0.5;
   animation: bot-breathe 3s ease-in-out infinite;
 }
+
 .bot-panel--listening .bot-ring--2 {
   opacity: 0.22;
   animation: none;
 }
+
 .bot-panel--listening .bot-ring--3 {
   opacity: 0;
   animation: none;
@@ -82,6 +86,7 @@
   border-style: dashed;
   animation: bot-spin 4s linear infinite;
 }
+
 .bot-panel--thinking .bot-ring--2,
 .bot-panel--thinking .bot-ring--3 {
   opacity: 0;
@@ -100,6 +105,7 @@
     transform: scale(0.8);
     opacity: 0.7;
   }
+
   100% {
     transform: scale(1.22);
     opacity: 0;
@@ -107,9 +113,12 @@
 }
 
 @keyframes bot-breathe {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(0.97);
   }
+
   50% {
     transform: scale(1.04);
   }
@@ -190,17 +199,37 @@
   animation: bot-bar 1s ease-in-out infinite;
 }
 
-.bot-wave-bar:nth-child(2) { animation-delay: 0.12s; }
-.bot-wave-bar:nth-child(3) { animation-delay: 0.24s; }
-.bot-wave-bar:nth-child(4) { animation-delay: 0.36s; }
-.bot-wave-bar:nth-child(5) { animation-delay: 0.48s; }
-.bot-wave-bar:nth-child(6) { animation-delay: 0.60s; }
-.bot-wave-bar:nth-child(7) { animation-delay: 0.72s; }
+.bot-wave-bar:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.bot-wave-bar:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.bot-wave-bar:nth-child(4) {
+  animation-delay: 0.36s;
+}
+
+.bot-wave-bar:nth-child(5) {
+  animation-delay: 0.48s;
+}
+
+.bot-wave-bar:nth-child(6) {
+  animation-delay: 0.60s;
+}
+
+.bot-wave-bar:nth-child(7) {
+  animation-delay: 0.72s;
+}
 
 @keyframes bot-bar {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scaleY(0.2);
   }
+
   50% {
     transform: scaleY(1);
   }
@@ -250,13 +279,21 @@
   animation: bot-hop 0.9s ease-in-out infinite;
 }
 
-.bot-dot:nth-child(2) { animation-delay: 0.15s; }
-.bot-dot:nth-child(3) { animation-delay: 0.30s; }
+.bot-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.bot-dot:nth-child(3) {
+  animation-delay: 0.30s;
+}
 
 @keyframes bot-hop {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0);
   }
+
   40% {
     transform: translateY(-9px);
   }
@@ -321,6 +358,7 @@
 
 /* ── Accessibility: Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
+
   .bot-panel,
   .bot-panel * {
     animation-duration: 0.01ms !important;
@@ -328,4 +366,3 @@
     transition-duration: 0.01ms !important;
   }
 }
-
