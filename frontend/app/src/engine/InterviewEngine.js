@@ -47,6 +47,7 @@ export class InterviewEngine {
       micPillVisible: false, micDotClass: '', micText: '', micPartial: '', micPipActive: false, micLevel: 0,
       overlayVisible: false, overlayMsg: '',
       subtitleText: '',
+      transcriptText: '',
       recBadgeVisible: false,
       candidatePipVisible: false,
       endBtnVisible: false,
@@ -229,12 +230,22 @@ export class InterviewEngine {
   }
 
   onAiSentenceStart(text) {
+    const isNewTurn = this.STATE !== 'speaking';
     this.STATE = 'speaking';
     this._aiSpeechStartMs = Date.now();
     this.showMicPill('speaking');
     this.setStatus('AI speaking…', 'active');
-    if (text) {
-      this.setSnapshot({ subtitleText: text });
+    /* Clear any previous transcript when a new AI turn begins. */
+    if (isNewTurn) {
+      this.setSnapshot({ transcriptText: '' });
+    }
+    const sentence = text || (this._isStreamingMode && this._speechQueue.length > 0 ? this._speechQueue[0] : '');
+    if (sentence) {
+      const prev = this.snapshot.transcriptText || '';
+      this.setSnapshot({
+        transcriptText: prev ? prev + ' ' + sentence : sentence,
+        subtitleText: sentence,
+      });
     } else if (this._isStreamingMode && this._speechQueue.length > 0) {
       this.setSnapshot({ subtitleText: this._speechQueue[0] });
     }
@@ -267,16 +278,23 @@ export class InterviewEngine {
             this.finishInterview();
           } else {
             this.wasInterrupt = false;
-            this.goListening(true);
+            this._startListening();
           }
         }
         /* Otherwise more sentences are queued — player auto-plays next */
       } else {
         /* Non-streaming mode (single speak) */
         this.wasInterrupt = false;
-        this.goListening(true);
+        this._startListening();
       }
     }
+  }
+
+  /* Go back to listening after an AI turn: clear the AI transcript so the
+     candidate's text shows in the BotPanel transcript card. */
+  _startListening() {
+    this.setSnapshot({ transcriptText: '' });
+    this.goListening(true);
   }
 
   /* ════════════════════════════════════════════════════════════════════
@@ -398,7 +416,7 @@ export class InterviewEngine {
     } else if (dotCls === 'speaking') {
       this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'AI speaking — just talk to interrupt', micPartial: partialText || '' });
     } else if (dotCls === 'thinking') {
-      this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'Processing…', micPartial: '' });
+      this.setSnapshot({ micPillVisible: true, micDotClass: dotCls, micText: 'Processing…' });
     } else {
       this.setSnapshot({ micPillVisible: false });
     }

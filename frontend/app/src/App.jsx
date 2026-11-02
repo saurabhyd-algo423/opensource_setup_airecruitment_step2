@@ -41,8 +41,12 @@ export default function App() {
             : 'idle'
         }
         micLevel={snapshot.micLevel ?? 0}
-        text=""
-        speaker="ai"
+        text={
+          snapshot.micDotClass === 'speaking'
+            ? (snapshot.transcriptText || '')
+            : (snapshot.micPartial || '')
+        }
+        speaker={snapshot.micDotClass === 'speaking' ? 'ai' : 'you'}
       />
       <CandidatePipVideo snapshot={snapshot} camVideoRef={refs.camVideoRef} />
       <RecordingBadge snapshot={snapshot} />
