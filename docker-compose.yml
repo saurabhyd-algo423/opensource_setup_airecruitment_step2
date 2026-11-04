@@ -1,0 +1,11 @@
+services:
+  algo-interviewer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: algo-interviewer
+    env_file:
+      - backend/.env
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
