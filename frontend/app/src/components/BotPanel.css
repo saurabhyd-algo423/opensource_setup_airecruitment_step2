@@ -1,37 +1,33 @@
 .bot-panel {
-  --bot-blue: #3B82D6;
-  --bot-green: #1D9E75;
-  --bot-amber: #C27C1A;
-  --bot-ink: #23324a;
-  --bot-mute: #5b6b82;
-  --bot-line: #d6e4f5;
-  --c: var(--bot-blue);
+  --c: var(--blue);
 
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 12px 16px;
   text-align: center;
-  color: var(--bot-ink);
+  color: var(--ink);
   box-sizing: border-box;
   width: 100%;
+  min-height: 0;
 }
 
 .bot-panel--speaking {
-  --c: var(--bot-blue);
+  --c: var(--blue);
 }
 
 .bot-panel--listening {
-  --c: var(--bot-green);
+  --c: var(--green);
 }
 
 .bot-panel--thinking {
-  --c: var(--bot-amber);
+  --c: var(--amber);
 }
 
 .bot-panel--idle {
-  --c: var(--bot-blue);
+  --c: var(--blue);
 }
 
 /* ── Bot Avatar & Rings ── */
@@ -313,18 +309,20 @@
 
 /* ── Transcript Card ── */
 .bot-transcript {
-  width: min(560px, 100%);
-  max-height: 24vh;
+  width: min(760px, 100%);
+  max-height: min(30vh, 320px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: left;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--bot-mute);
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid var(--bot-line);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 10px 16px;
+  padding: 16px 20px;
   box-sizing: border-box;
+  box-shadow: 0 4px 14px rgba(47, 94, 168, 0.08);
 }
 
 .bot-transcript:empty {
@@ -333,19 +331,20 @@
 
 .bot-transcript-text {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .bot-transcript-prefix {
-  font-weight: 600;
-  margin-right: 5px;
+  font-weight: 700;
+  margin-right: 8px;
 }
 
 .bot-transcript-prefix--ai {
-  color: var(--bot-blue);
+  color: var(--blue);
 }
 
 .bot-transcript-prefix--you {
-  color: var(--bot-green);
+  color: var(--green);
 }
 
 .bot-transcript-body--you {

@@ -2,11 +2,11 @@
 // intro/technical/behavioral) and progress through it.
 export default function PhaseProgressBar({ snapshot }) {
   return (
-    <div id="phase-bar" style={{ display: snapshot.phaseBarVisible ? 'block' : 'none' }}>
+    <footer id="phase-bar" style={{ display: snapshot.phaseBarVisible ? 'block' : 'none' }}>
       <div id="phase-name">{snapshot.phaseName}</div>
-      <div id="phase-progress">
+      <div className="bar" id="phase-progress">
         <div id="phase-fill" style={{ width: `${snapshot.phasePct}%` }} />
       </div>
-    </div>
+    </footer>
   );
 }

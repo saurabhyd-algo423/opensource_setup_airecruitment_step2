@@ -6,9 +6,7 @@ import RecordingCanvas from './components/RecordingCanvas';
 import TopBar from './components/TopBar';
 import Timer from './components/Timer';
 import PhaseProgressBar from './components/PhaseProgressBar';
-import MicStatusPill from './components/MicStatusPill';
 import LoadingOverlay from './components/LoadingOverlay';
-import SubtitleDisplay from './components/SubtitleDisplay';
 import IntegrityWarningBanner from './components/IntegrityWarningBanner';
 import WarnToast from './components/WarnToast';
 import LockOverlay from './components/LockOverlay';
@@ -27,42 +25,41 @@ import ConsentModal from './components/ConsentModal';
 // ported engine (InterviewEngine) drives the same always-present DOM.
 export default function App() {
   const { snapshot, refs, actions } = useInterviewEngine();
+  const botState = ['speaking', 'listening', 'thinking'].includes(snapshot.micDotClass)
+    ? snapshot.micDotClass
+    : 'idle';
 
   return (
     <>
-      <BotPanel
-        state={
-          snapshot.micDotClass === 'speaking'
-            ? 'speaking'
-            : snapshot.micDotClass === 'listening'
-            ? 'listening'
-            : snapshot.micDotClass === 'thinking'
-            ? 'thinking'
-            : 'idle'
-        }
-        micLevel={snapshot.micLevel ?? 0}
-        text={
-          snapshot.micDotClass === 'speaking'
-            ? (snapshot.transcriptText || '')
-            : (snapshot.micPartial || '')
-        }
-        speaker={snapshot.micDotClass === 'speaking' ? 'ai' : 'you'}
-      />
+      <TopBar>
+        <RecordingBadge snapshot={snapshot}>
+          <Timer snapshot={snapshot} />
+        </RecordingBadge>
+        <EndInterviewButton snapshot={snapshot} onClick={actions.endInterview} />
+      </TopBar>
+      <main className="interview-main">
+        <BotPanel
+          state={botState}
+          micLevel={snapshot.micLevel ?? 0}
+          text={
+            botState === 'speaking'
+              ? (snapshot.transcriptText || '')
+              : botState === 'listening'
+              ? (snapshot.micPartial || '')
+              : ''
+          }
+          speaker={botState === 'speaking' ? 'ai' : 'you'}
+        />
+      </main>
       <CandidatePipVideo snapshot={snapshot} camVideoRef={refs.camVideoRef} />
-      <RecordingBadge snapshot={snapshot} />
       <RecordingCanvas recCanvasRef={refs.recCanvasRef} />
-      <TopBar snapshot={snapshot} />
-      <Timer snapshot={snapshot} />
       <PhaseProgressBar snapshot={snapshot} />
-      <MicStatusPill snapshot={snapshot} />
       <LoadingOverlay snapshot={snapshot} />
-      <SubtitleDisplay snapshot={snapshot} />
       <IntegrityWarningBanner snapshot={snapshot} />
       <WarnToast snapshot={snapshot} actions={actions} />
       <LockOverlay snapshot={snapshot} />
       <ConflictModal snapshot={snapshot} actions={actions} />
       <ReconnectToast snapshot={snapshot} actions={actions} />
-      <EndInterviewButton snapshot={snapshot} onClick={actions.endInterview} />
 
       <SetupScreen snapshot={snapshot} refs={refs} actions={actions} />
       <InterviewEndedScreen snapshot={snapshot} />
