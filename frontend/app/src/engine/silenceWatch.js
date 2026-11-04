@@ -28,6 +28,7 @@ export function attachSilenceWatch(engine) {
       engine._aiInterruptTriggered = false;
       engine._accumulatedSpeech = '';
       engine._hadEnergyThisTurn = false;
+      engine._lastSttSpeechMs = 0;
       engine._silenceCumulMs = 0;
       engine._silenceTier = 0;
       engine._postSpeechDone = false;
@@ -145,7 +146,7 @@ export function attachSilenceWatch(engine) {
 
   async function _commitTurn() {
     engine._turnGraceTimer = null;
-    if (engine.STATE !== 'listening' || engine.submitLock) return;   // state already moved on — nothing to do
+    if (engine.STATE !== 'listening' || engine.submitLock) return;
     const text = engine._accumulatedSpeech.trim();
     if (!text) return;
 
@@ -164,8 +165,11 @@ export function attachSilenceWatch(engine) {
     const isAfterInterrupt = engine.wasInterrupt;
     engine.wasInterrupt = false; engine.submitLock = false;
 
-    if (isAfterInterrupt) await engine.handleInterruptResponse(text);
-    else await engine.handleUserInput(text);
+    if (isAfterInterrupt) {
+      await engine.handleInterruptResponse(text);
+    } else {
+      await engine.handleUserInput(text);
+    }
   }
 
   function _silenceWatchLoop() {
@@ -182,6 +186,27 @@ export function attachSilenceWatch(engine) {
        same way ongoing energy does. */
     const silenceConfirmed = msSinceEnergy >= ENERGY_LATCH_MS && !_prosodyHoldActive();
 
+    /* Azure's live transcript is an independent speech signal. Do not let a
+       noisy or stuck-positive Silero VAD stream keep a recognized answer in
+       the listening state indefinitely. */
+    const hasTranscript = !!(
+      (engine._accumulatedSpeech || '').trim() ||
+      (engine._candidateTurnPartial || '').trim()
+    );
+    const sttSilenceMs = engine._lastSttSpeechMs
+      ? now - engine._lastSttSpeechMs
+      : 0;
+    if (
+      hasTranscript &&
+      engine._hadEnergyThisTurn &&
+      !engine._postSpeechDone &&
+      sttSilenceMs >= POST_SPEECH_MS
+    ) {
+      engine._postSpeechDone = true;
+      _doPostSpeechPause();
+      return;
+    }
+
     if (!silenceConfirmed) {
       /* Candidate is making sound (or just gave a prosody/filler cue) — reset
          cumulative silence counter fully. Without a full reset here, multiple
@@ -189,6 +214,7 @@ export function attachSilenceWatch(engine) {
          while the candidate is actively mid-answer. */
       engine._silenceCumulMs = 0;
       engine._silenceTier = 0;
+      if (msSinceEnergy < ENERGY_LATCH_MS) engine._postSpeechDone = false;
       return;
     }
 
@@ -224,7 +250,9 @@ export function attachSilenceWatch(engine) {
    * Enough words → submit directly. Too short → treat as silence, nudge.
    */
   async function _doPostSpeechPause() {
-    const text = engine._accumulatedSpeech.trim();
+    const finalizedText = engine._accumulatedSpeech.trim();
+    const partialText = (engine._candidateTurnPartial || '').trim();
+    const text = finalizedText || partialText;
     const words = text ? text.split(/\s+/).length : 0;
     console.log(`[SilenceWatch] Post-speech pause — ${words} word(s) accumulated`);
 
@@ -233,6 +261,16 @@ export function attachSilenceWatch(engine) {
          6-word answers are almost always sentence fragments, not complete
          interview responses, so the threshold is raised to 15. */
       console.log('[SilenceWatch] Submitting accumulated speech:', text.slice(0, 60));
+      if (!finalizedText) {
+        engine._accumulatedSpeech = text;
+        engine._candidateTurnPartial = '';
+        engine._stopSilenceWatch();
+        engine.submitLock = true;
+        engine.STATE = 'thinking';
+        engine.showMicPill('thinking');
+        await engine.handleUserInput(text);
+        return;
+      }
       engine._stopSilenceWatch();
       engine.submitLock = true; engine.STATE = 'thinking'; engine.showMicPill('thinking');
       await engine.handleUserInput(text);

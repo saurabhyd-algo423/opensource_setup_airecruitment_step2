@@ -17,6 +17,8 @@ export function attachSttRecognizer(engine) {
       if (engine.STATE === 'speaking') { engine.doInterrupt(); return; }
       if (engine.STATE === 'listening') {
         engine.showMicPill('listening', text);
+        engine._lastSttSpeechMs = Date.now();
+        engine._postSpeechDone = false;
         /* Fallback signal: if STT hears interim speech, the candidate is
            clearly talking — keep silence-watch timers alive even if the
            Silero VAD socket is down/unavailable. */
@@ -46,6 +48,8 @@ export function attachSttRecognizer(engine) {
       if (engine.STATE !== 'listening') { console.log('[STT] Ignored (STATE=' + engine.STATE + '):', text); return; }
       if (engine.submitLock || text === engine.lastSubmittedText) { console.log('[STT] Dedup skip:', text); return; }
       console.log('[STT] Phrase finalized — starting breath-pause grace window:', text);
+      engine._lastSttSpeechMs = Date.now();
+      engine._postSpeechDone = false;
 
       /* Accumulate finalized phrase into the turn buffer & clear partial */
       engine._candidateTurnFinal += (engine._candidateTurnFinal ? ' ' : '') + text;

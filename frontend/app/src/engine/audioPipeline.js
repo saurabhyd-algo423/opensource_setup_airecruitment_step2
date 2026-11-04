@@ -30,10 +30,6 @@ export function attachAudioPipeline(engine) {
       if (is_speech) {
         engine._lastEnergyMs = Date.now();
         engine._hadEnergyThisTurn = true;
-        /* Silero is the fastest signal we have (32ms windows) — cancel the
-           breath-pause grace timer the instant real speech resumes, don't
-           wait for Azure to also finalize a new STT phrase. */
-        engine._cancelTurnGrace('renewed speech (Silero VAD)');
       }
       /* ── Approach 4: prosody cue from vad-server.py ──
          A rising pitch contour (not fading in energy) means "still talking"
@@ -92,6 +88,9 @@ export function attachAudioPipeline(engine) {
     await engine.audioCtx.audioWorklet.addModule(`${import.meta.env.BASE_URL}vad-processor.js`);
     const worklet = new AudioWorkletNode(engine.audioCtx, 'vad-processor');
     src.connect(hp); hp.connect(comp); comp.connect(worklet);
+    /* Keep the input-only worklet in the rendered graph so its process()
+       callbacks run; the processor leaves its output silent. */
+    worklet.connect(engine.audioCtx.destination);
 
     engine.pushStream = window.SpeechSDK.AudioInputStream.createPushStream(
       window.SpeechSDK.AudioStreamFormat.getWaveFormatPCM(48000, 16, 1)
