@@ -1,5 +1,7 @@
 """Start-interview route: fetch candidate data, create the session, greet."""
 
+import logging
+import os
 import re
 import uuid
 import datetime
@@ -25,6 +27,24 @@ from services.anti_cheating import process_reconnect_attempt
 from .session import start_background_evaluation
 
 from . import interview_bp
+
+# ════════════════════════════════════════════════════════════════════════════
+# TEMP ERROR LOGGING — /api/startInterview
+# Logs full tracebacks to backend/startinterview_error.log (+ console) so the
+# 500 cause can be identified without relying on the terminal. REVERTABLE:
+# delete this logger block + the try/except around the route body (below).
+# ════════════════════════════════════════════════════════════════════════════
+_start_interview_logger = logging.getLogger("start_interview")
+_start_interview_logger.setLevel(logging.ERROR)
+_log_path = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "startinterview_error.log")
+)
+_fh = logging.FileHandler(_log_path)
+_fh.setLevel(logging.ERROR)
+_fh.setFormatter(
+    logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+)
+_start_interview_logger.addHandler(_fh)
 
 
 def _get_candidate_data(resume_id: str) -> dict:
@@ -142,27 +162,31 @@ def api_start_interview():
     with sessions_lock:
         interview_sessions[sid] = state
 
-    greeting = get_ai_response(state)
-    print(f"[Interview] Started sid={sid[:8]} candidate='{cd['candidate_name']}' "
-          f"job='{cd['job_title']}' jd_id='{state['jd_id']}' "
-          f"skills={len(state['resume_skills'])} projects={len(state['projects'])}")
+    try:
+        greeting = get_ai_response(state)
+        print(f"[Interview] Started sid={sid[:8]} candidate='{cd['candidate_name']}' "
+              f"job='{cd['job_title']}' jd_id='{state['jd_id']}' "
+              f"skills={len(state['resume_skills'])} projects={len(state['projects'])}")
 
-    # Initialise the transcription blob asynchronously
-    if blob_storage_configured():
-        def _init_blob():
-            try:
-                auto_save_session(sid, state, save_reason="background")
-                print(f"[Interview] Initial transcription created for sid={sid[:8]}")
-            except Exception as e:
-                print(f"[Interview] Initial blob setup failed: {e}")
-        threading.Thread(target=_init_blob, daemon=True).start()
+        # Initialise the transcription blob asynchronously
+        if blob_storage_configured():
+            def _init_blob():
+                try:
+                    auto_save_session(sid, state, save_reason="background")
+                    print(f"[Interview] Initial transcription created for sid={sid[:8]}")
+                except Exception as e:
+                    print(f"[Interview] Initial blob setup failed: {e}")
+            threading.Thread(target=_init_blob, daemon=True).start()
 
-    return jsonify({
-        "session_id":     sid,
-        "is_resumed":     False,
-        "greeting":       greeting,
-        "candidate_name": cd["candidate_name"],
-        "job_title":      cd["job_title"],
-        "avatar":         avatar_data,
-    })
+        return jsonify({
+            "session_id":     sid,
+            "is_resumed":     False,
+            "greeting":       greeting,
+            "candidate_name": cd["candidate_name"],
+            "job_title":      cd["job_title"],
+            "avatar":         avatar_data,
+        })
+    except Exception as e:  # TEMP — log any uncaught exception (e.g. Azure OpenAI DeploymentNotFound)
+        _start_interview_logger.exception("Uncaught exception in /api/startInterview")
+        return jsonify({"error": str(e)}), 500
 

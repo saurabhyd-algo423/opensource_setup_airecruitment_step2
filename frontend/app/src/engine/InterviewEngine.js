@@ -114,6 +114,7 @@ export class InterviewEngine {
     this._aiInterruptTriggered = false;
 
     this._lastEnergyMs = 0;
+    this._lastSttSpeechMs = 0;
     this._hadEnergyThisTurn = false;
     this._accumulatedSpeech = '';
     this._silenceWatchIv = null;
@@ -475,7 +476,7 @@ export class InterviewEngine {
   }
 
   /** Called when the candidate checks the box and clicks "Agree & continue". */
-  confirmConsent() {
+  async confirmConsent() {
     const resumeId = this._pendingResumeId || this.snapshot.pendingResumeId;
     this._consentTimestamp = new Date().toISOString();
     this.setSnapshot({ consentModalVisible: false, pendingResumeId: '' });
@@ -489,7 +490,7 @@ export class InterviewEngine {
 
     // Unlock Web Audio context in the direct user click gesture
     const tts = this._ensureTtsPlayer();
-    tts.unlock().catch(err => console.warn('[TTS] unlock error on consent confirm:', err));
+    await tts.unlock();
 
     this.startInterview(resumeId);
   }
@@ -546,10 +547,13 @@ export class InterviewEngine {
     try {
       this.showOverlay('Fetching candidate data from database…');
       const { status, data } = await this.api.startInterview(id, currentConnectionId, this._consentTimestamp);
-
       if (status === 409 || data.conflict === true) {
         this.showConflictModal(data.error);
         throw new Error('__SESSION_CONFLICT__');
+      }
+
+      if (status < 200 || status >= 300) {
+        throw new Error(data.error || `Interview start failed (HTTP ${status})`);
       }
 
       if (data.error) throw new Error(data.error);
