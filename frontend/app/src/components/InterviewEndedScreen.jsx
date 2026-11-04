@@ -1,5 +1,4 @@
-// InterviewEndedScreen.jsx — final "thank you" screen shown once
-// snapshot.uiState becomes 'ended' (interview completed or ended manually).
+// InterviewEndedScreen.jsx — success screen shown once the interview is complete.
 export default function InterviewEndedScreen({ snapshot }) {
   return (
     <div id="interview-ended-screen" style={{ display: snapshot.uiState === 'ended' ? 'flex' : 'none' }}>
@@ -9,10 +8,8 @@ export default function InterviewEndedScreen({ snapshot }) {
             <path d="M20 6L9 17l-5-5" />
           </svg>
         </div>
-        <h2>Interview Ended</h2>
-        <p>Thank you for participating in the interview.</p>
-        <p>Your responses have been successfully submitted.</p>
-        <p>Our recruitment team will review your interview and contact you regarding the next steps.</p>
+        <h2>Interview completed</h2>
+        <p>You have successfully completed the interview. It has been submitted to HR for evaluation.</p>
       </div>
     </div>
   );
