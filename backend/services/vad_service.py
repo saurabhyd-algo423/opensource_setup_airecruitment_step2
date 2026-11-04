@@ -19,7 +19,10 @@ Silero expects mono PCM16, 16kHz, in fixed 512-sample (32ms) windows.
 The browser sends frames from vad-processor.js worklet.
 """
 
+import time
+
 import numpy as np
+import torch
 from collections import deque
 from flask_socketio import SocketIO, Namespace, emit
 from silero_vad import load_silero_vad
@@ -31,6 +34,10 @@ _WINDOW_SAMPLES = 512          # Silero's required window size at 16kHz
 _SPEECH_PROB_THRESHOLD = 0.5    # tune against candidates' mic/room noise
 
 _model = load_silero_vad(onnx=True)  # ONNX backend — lightweight inference
+
+# Rate-limit VAD inference error logs so a bad stream can't flood the terminal
+_VAD_ERROR_LOG_INTERVAL_S = 3.0
+_vad_last_error_time = 0.0
 
 # Per-session hidden state buffers
 _session_buffers: dict[str, bytearray] = {}
@@ -132,8 +139,18 @@ class VadNamespace(Namespace):
             del buf[:bytes_per_window]
 
             pcm = np.frombuffer(window_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-            prob = float(_model(pcm, _SAMPLE_RATE).item()) if hasattr(_model(pcm, _SAMPLE_RATE), "item") \
-                else float(_model(pcm, _SAMPLE_RATE))
+            try:
+                # Silero needs a float32 torch tensor (pcm is already scaled to [-1, 1]);
+                # call the model ONCE per chunk — it keeps internal RNN state.
+                pcm_t = torch.from_numpy(pcm)
+                out = _model(pcm_t, _SAMPLE_RATE)
+                prob = float(out.item())
+            except Exception as exc:  # never let a bad chunk kill the stream
+                now = time.time()
+                if now - _vad_last_error_time > _VAD_ERROR_LOG_INTERVAL_S:
+                    _vad_last_error_time = now
+                    print(f"[VAD] inference error: {exc!r}")
+                prob = 0.0  # safe default: "not speech"
             is_speech = prob >= _SPEECH_PROB_THRESHOLD
 
             rms = float(np.sqrt(np.mean(pcm ** 2)))
