@@ -16,7 +16,10 @@ export function attachSttRecognizer(engine) {
       if (!text) return;
       if (engine.STATE === 'speaking') { engine.doInterrupt(); return; }
       if (engine.STATE === 'listening') {
-        engine.showMicPill('listening', text);
+        engine.showMicPill(
+          'listening',
+          [engine._candidateTurnFinal, text].filter(Boolean).join(' ')
+        );
         engine._lastSttSpeechMs = Date.now();
         engine._postSpeechDone = false;
         /* Fallback signal: if STT hears interim speech, the candidate is
@@ -54,6 +57,7 @@ export function attachSttRecognizer(engine) {
       /* Accumulate finalized phrase into the turn buffer & clear partial */
       engine._candidateTurnFinal += (engine._candidateTurnFinal ? ' ' : '') + text;
       engine._candidateTurnPartial = '';
+      engine.showMicPill('listening', engine._candidateTurnFinal);
       /* _accumulatedSpeech survives goListening() VAD-reject calls */
       engine._accumulatedSpeech += (engine._accumulatedSpeech ? ' ' : '') + text;
 

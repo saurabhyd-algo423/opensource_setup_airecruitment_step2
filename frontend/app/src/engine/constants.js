@@ -19,7 +19,7 @@ export const PROSODY_HOLD_WINDOW_MS = 2000;  // how long a single cue keeps time
 export const FILLER_REGEX = /\b(um+|uh+|erm+|hmm+|so|like|well|actually|you know)\s*$/i;
 
 /* ── Breath-pause grace window ── */
-export const TURN_END_GRACE_MS = 3000; // breathing-pause tolerance after a finalized STT phrase
+export const TURN_END_GRACE_MS = 1500; // breathing-pause tolerance after a finalized STT phrase
 
 /* ── Interrupt classification ── */
 export const AI_INTERRUPT_EARLY_MS = 1500; // candidate cutting the AI off within this many ms of
