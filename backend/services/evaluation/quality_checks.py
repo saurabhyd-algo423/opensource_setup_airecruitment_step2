@@ -158,7 +158,7 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
     """
     Extracts, normalizes, and sorts all anti-cheating / integrity events across
     Camera, Tab Switch, Page Refresh (Reconnect), and Auto-End into a unified narrative.
-    Clubs contiguous repeat flags (e.g. continuous 'No face detected') into single 'from – to' rows.
+    Renders camera condition intervals as single 'from – to' rows.
     """
     start_dt = None
     raw_start = transcript_data.get("start_time") or transcript_data.get("interview_start")
@@ -170,7 +170,7 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
             except Exception:
                 continue
 
-    raw_events = list(transcript_data.get("integrity_log", []))
+    raw_events = [dict(event) for event in transcript_data.get("integrity_log", [])]
 
     # Fallback: merge legacy history lists if integrity_log is empty
     if not raw_events:
@@ -203,6 +203,14 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
     # ── 1. Parse individual events ──
     parsed_events: List[Dict[str, Any]] = []
     has_auto_end = False
+    last_transcript_phase = next(
+        (
+            turn.get("phase")
+            for turn in reversed(transcript_data.get("transcription", []))
+            if isinstance(turn, dict) and turn.get("phase")
+        ),
+        None,
+    )
 
     for ev in raw_events:
         ev_type = str(ev.get("type", "")).lower()
@@ -229,6 +237,22 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
         if elapsed_sec is not None and not elapsed_fmt:
             mins, secs = divmod(int(elapsed_sec), 60)
             elapsed_fmt = f"{mins:02d}:{secs:02d}"
+
+        interval_end_time = ev.get("end_timestamp")
+        interval_end_elapsed = ev.get("end_elapsed_formatted")
+        interval_end_phase = ev.get("end_phase")
+        if ev.get("interval") and not interval_end_time:
+            raw_end = str(transcript_data.get("end_time") or "").strip()
+            interval_end_time = raw_end.split(" ")[-1][:8] if raw_end else None
+            interval_end_phase = interval_end_phase or last_transcript_phase or phase_raw
+            if start_dt and raw_end:
+                try:
+                    end_dt = datetime.strptime(raw_end, "%Y-%m-%d %H:%M:%S")
+                    end_elapsed = max(0, int((end_dt - start_dt).total_seconds()))
+                    mins, secs = divmod(end_elapsed, 60)
+                    interval_end_elapsed = f"{mins:02d}:{secs:02d}"
+                except ValueError:
+                    pass
 
         # ── Map category & base flag ──
         category = "General"
@@ -258,19 +282,23 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
             base_flag = "Multiple faces detected"
             clubbable = True
 
+        elif "fullscreen" in ev_type:
+            category = "Fullscreen"
+            base_flag = "Exited fullscreen"
+
         elif "tab" in ev_type:
             category = "Tab"
-            v_num = ev.get("violation_number")
-            base_flag = f"Switched away (Strike {v_num} of 3)" if v_num else "Switched away"
+            base_flag = "Switched away"
+
+        elif "page_refresh" in ev_type:
+            category = "Page Refresh"
+            base_flag = "Candidate refreshed the page"
 
         elif "reconnect" in ev_type:
             category = "Page Refresh"
             disc_sec = ev.get("disconnect_duration_seconds")
-            r_num = ev.get("reconnect_number")
             if disc_sec:
                 base_flag = f"Candidate reconnected (Session resumed after {disc_sec:.0f}s)"
-            elif r_num:
-                base_flag = f"Candidate reconnected (Reconnection {r_num} of 2)"
             else:
                 base_flag = "Candidate reconnected"
 
@@ -287,6 +315,12 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
             "phase": phase_str,
             "is_auto_end": is_auto_end,
             "clubbable": clubbable,
+            "interval_end_time": interval_end_time,
+            "interval_end_elapsed": interval_end_elapsed,
+            "interval_end_phase": (
+                str(interval_end_phase).replace("_", " ").title()
+                if interval_end_phase else phase_str
+            ),
         })
 
     # ── 2. Sort strictly by clock TIMESTAMP ──
@@ -313,6 +347,22 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
                 "end_phase": ev["phase"],
                 "count": 1,
                 "is_auto_end": True,
+                "clubbable": False,
+            })
+            continue
+
+        if ev.get("interval_end_time"):
+            clubbed_groups.append({
+                "category": ev["category"],
+                "base_flag": ev["base_flag"],
+                "start_time": ev["timestamp"],
+                "end_time": ev["interval_end_time"],
+                "start_elapsed": ev["elapsed_formatted"],
+                "end_elapsed": ev["interval_end_elapsed"],
+                "start_phase": ev["phase"],
+                "end_phase": ev["interval_end_phase"],
+                "count": 2 if ev["timestamp"] != ev["interval_end_time"] else 1,
+                "is_auto_end": False,
                 "clubbable": False,
             })
             continue

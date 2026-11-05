@@ -44,19 +44,24 @@ def test_extract_integrity_events_narrative_order_and_elapsed_format():
             },
             {
                 "type": "tab_switch",
-                "violation_number": 1,
                 "timestamp": "12:52:34",
                 "phase": "Greeting",
                 "elapsed_seconds": 154,
                 "elapsed_formatted": "02:34",
             },
             {
-                "type": "tab_switch",
-                "violation_number": 2,
+                "type": "fullscreen_exit",
                 "timestamp": "12:52:41",
                 "phase": "Greeting",
                 "elapsed_seconds": 161,
                 "elapsed_formatted": "02:41",
+            },
+            {
+                "type": "page_refresh",
+                "timestamp": "12:53:00",
+                "phase": "Greeting",
+                "elapsed_seconds": 180,
+                "elapsed_formatted": "03:00",
             },
             {
                 "type": "reconnect",
@@ -71,7 +76,7 @@ def test_extract_integrity_events_narrative_order_and_elapsed_format():
     }
 
     events = extract_integrity_events(transcript_data)
-    assert len(events) == 5
+    assert len(events) == 6
 
     # Check narrative items in chronological order
     assert events[0]["category"] == "Camera"
@@ -84,15 +89,17 @@ def test_extract_integrity_events_narrative_order_and_elapsed_format():
     assert events[1]["timestamp_display"] == "12:52:24 (02:24)"
 
     assert events[2]["category"] == "Tab"
-    assert events[2]["flag"] == "Switched away (Strike 1 of 3)"
+    assert events[2]["flag"] == "Switched away"
     assert events[2]["timestamp_display"] == "12:52:34 (02:34)"
 
-    assert events[3]["category"] == "Tab"
-    assert events[3]["flag"] == "Switched away (Strike 2 of 3)"
+    assert events[3]["category"] == "Fullscreen"
+    assert events[3]["flag"] == "Exited fullscreen"
 
     assert events[4]["category"] == "Page Refresh"
-    assert "Candidate reconnected (Session resumed after 14s)" in events[4]["flag"]
-    assert events[4]["phase"] == "Experience Deep Dive"
+    assert events[4]["flag"] == "Candidate refreshed the page"
+    assert events[5]["category"] == "Page Refresh"
+    assert "Candidate reconnected (Session resumed after 14s)" in events[5]["flag"]
+    assert events[5]["phase"] == "Experience Deep Dive"
 
 
 def test_club_consecutive_camera_flags_into_time_range():
@@ -135,6 +142,49 @@ def test_club_consecutive_camera_flags_into_time_range():
     assert events[2]["category"] == "Camera"
     assert "No face detected (sustained 30s)" in events[2]["flag"]
     assert "11:18:48 – 11:19:18" in events[2]["timestamp_display"]
+
+
+def test_camera_interval_remains_one_report_row_across_other_events():
+    transcript_data = {
+        "start_time": "2026-09-07 11:15:02",
+        "end_time": "2026-09-07 11:25:00",
+        "integrity_log": [
+            {
+                "type": "camera_no_face",
+                "interval": True,
+                "timestamp": "11:15:16",
+                "end_timestamp": "11:20:16",
+                "phase": "Greeting",
+                "end_phase": "Role Confirmation",
+                "elapsed_seconds": 14,
+                "elapsed_formatted": "00:14",
+                "end_elapsed_seconds": 314,
+                "end_elapsed_formatted": "05:14",
+            },
+            {
+                "type": "tab_switch",
+                "timestamp": "11:17:00",
+                "phase": "Greeting",
+                "elapsed_seconds": 118,
+                "elapsed_formatted": "01:58",
+            },
+            {
+                "type": "page_refresh",
+                "timestamp": "11:18:00",
+                "phase": "Role Confirmation",
+                "elapsed_seconds": 178,
+                "elapsed_formatted": "02:58",
+            },
+        ],
+    }
+
+    events = extract_integrity_events(transcript_data)
+
+    camera_events = [event for event in events if event["category"] == "Camera"]
+    assert len(camera_events) == 1
+    assert camera_events[0]["flag"] == "No face detected (sustained 5m 0s)"
+    assert camera_events[0]["timestamp_display"] == "11:15:16 – 11:20:16<br/>(00:14 – 05:14)"
+    assert len(events) == 3
 
 
 def test_auto_end_reconnect_cap_exceeded_at_end_of_table():

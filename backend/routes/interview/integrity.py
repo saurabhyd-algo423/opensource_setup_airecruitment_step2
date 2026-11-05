@@ -2,7 +2,7 @@
 integrity.py
 ============
 Route handlers for reporting client-side anti-cheating & integrity events:
-  POST /api/reportViolation  -> tab-switch / fullscreen lockdown violations
+  POST /api/reportViolation  -> tab-switch / fullscreen / page-refresh events
   POST /api/integrityFlag    -> camera / facial integrity events (MediaPipe)
 """
 
@@ -10,10 +10,9 @@ from flask import request, jsonify
 
 from config import interview_sessions, sessions_lock
 from services.anti_cheating import (
-    process_tab_switch_violation,
+    record_proctoring_event,
     record_integrity_flag,
 )
-from .session import start_background_evaluation
 from . import interview_bp
 
 
@@ -22,32 +21,28 @@ def api_report_violation():
     """
     POST body: {
         "session_id": "<UUID>",
-        "resume_id": "<Candidate_UUID>",
-        "violation_type": "tab_switch"
+        "event_type": "tab_switch" | "fullscreen_exit" | "page_refresh"
     }
 
-    Processes client-side integrity/tab-switch violation:
-      - Violations 1 & 2: returns 200 with WARNING payload & remaining count
-      - Violation 3: returns 403 Forbidden with CAP_EXCEEDED, marks session inactive, and triggers background HR evaluation
+    Records a non-terminal tab-switch, fullscreen-exit, or page-refresh event.
     """
     data = request.get_json(silent=True) or {}
     session_id = (data.get("session_id") or "").strip() or None
     resume_id = (data.get("resume_id") or "").strip() or None
-    violation_type = (data.get("violation_type") or "tab_switch").strip()
+    event_type = (data.get("event_type") or data.get("violation_type") or "tab_switch").strip()
 
     if not resume_id and not session_id:
         return jsonify({"error": "session_id or resume_id is required"}), 400
 
-    if violation_type in ("tab_switch", "grace_window_expired", "candidate_exit"):
-        res_type, payload, status = process_tab_switch_violation(
+    if event_type in ("tab_switch", "fullscreen_exit", "page_refresh"):
+        _res_type, payload, status = record_proctoring_event(
+            event_type=event_type,
             resume_id=resume_id,
             session_id=session_id,
-            on_eval_trigger=start_background_evaluation,
-            terminal_override=violation_type if violation_type != "tab_switch" else None,
         )
         return jsonify(payload), status
 
-    return jsonify({"error": f"Unknown violation_type '{violation_type}'"}), 400
+    return jsonify({"error": f"Unknown proctoring event '{event_type}'"}), 400
 
 
 @interview_bp.route("/api/integrityFlag", methods=["POST"])
@@ -65,14 +60,17 @@ def api_integrity_flag():
     session_id = data.get("session_id")
     flag_type = data.get("flag_type")
     duration_ms = data.get("duration_ms", 0)
+    active = data.get("active")
 
     if not session_id or not flag_type:
         return jsonify({"error": "session_id and flag_type are required"}), 400
+    if active is not None and not isinstance(active, bool):
+        return jsonify({"error": "active must be a boolean when provided"}), 400
 
     with sessions_lock:
         state = interview_sessions.get(session_id)
         if not state:
             return jsonify({"error": "Session not found"}), 404
-        record_integrity_flag(state, flag_type, duration_ms)
+        record_integrity_flag(state, flag_type, duration_ms, active)
 
     return jsonify({"status": "ok"})
