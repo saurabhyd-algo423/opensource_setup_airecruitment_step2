@@ -3,7 +3,7 @@
  * recording, periodic background transcription saves, and the emergency-save
  * paths (tab hidden / hard close). Ported from interview.js's
  * `_buildRecordingStream()` / `startRecording()` / `_startBackgroundSaves()` /
- * `_emergencySaveAsync()` / `_emergencySaveSync()` / `stopAndUploadRecording()`.
+ * `_emergencySaveSync()` / `stopAndUploadRecording()`.
  */
 export function attachMediaRecorderModule(engine) {
   function _buildRecordingStream() {
@@ -212,51 +212,8 @@ export function attachMediaRecorderModule(engine) {
   /* ════════════════════════════════════════════════════════════════════
      EMERGENCY SAVE — tab close / screen-off / power cut / network drop
      ════════════════════════════════════════════════════════════════════
-     A) visibilitychange → hidden: page still alive, do a real async full save.
-     B) beforeunload / pagehide: page dying, sendBeacon (transcription only,
-        ~64KB limit) + best-effort keepalive fetch for the recording.
+     Page exit sends a final checkpoint and best-effort recording upload.
      ════════════════════════════════════════════════════════════════════ */
-  async function _emergencySaveAsync() {
-    if (!engine.sessionId || engine.STATE === 'idle' || engine.STATE === 'done') return;
-    if (engine._emergencySaveLock) return;
-    engine._emergencySaveLock = true;
-    console.log('[Emergency] Tab hidden — async full save starting');
-
-    if (engine.mediaRecorder && engine.mediaRecorder.state === 'recording') {
-      await new Promise(resolve => {
-        engine.mediaRecorder.onstop = resolve;
-        try { engine.mediaRecorder.stop(); } catch (_) { resolve(); }
-      });
-      await new Promise(r => setTimeout(r, 150));
-    }
-
-    try {
-      const d = await engine.api.saveTranscription(engine.sessionId, 'final');
-      console.log('[Emergency] Transcription saved ✓ turns:', d.turns_saved, '| folder:', d.folder);
-    } catch (e) {
-      console.warn('[Emergency] Transcription save failed:', e);
-    }
-
-    if (engine.recordedChunks.length) {
-      const mime = (engine.mediaRecorder && engine.mediaRecorder.mimeType) || 'video/webm';
-      const fullBlob = new Blob(engine.recordedChunks, { type: mime });
-      console.log(`[Emergency] Uploading full recording: ${(fullBlob.size / 1024 / 1024).toFixed(2)} MB`);
-      const fd = new FormData();
-      fd.append('session_id', engine.sessionId);
-      fd.append('recording', fullBlob, `recording_${engine._sessionTs || 'unk'}.webm`);
-      try {
-        await engine.api.uploadRecording(fd);
-        console.log('[Emergency] Recording uploaded ✓');
-      } catch (e) {
-        console.warn('[Emergency] Recording upload failed:', e);
-      }
-    } else {
-      console.warn('[Emergency] No recording chunks to upload');
-    }
-
-    console.log('[Emergency] Async save complete');
-  }
-
   function _emergencySaveSync() {
     if (!engine.sessionId || engine.STATE === 'idle' || engine._finishCalled) return;
     console.log('[Emergency] Hard close — sync beacon save');
@@ -278,14 +235,16 @@ export function attachMediaRecorderModule(engine) {
     }
   }
 
-  /* Register on every possible exit path — same as the original page-level listeners. */
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && !engine._finishCalled) {
-      _emergencySaveAsync().catch(() => { });
-    }
-  });
-  window.addEventListener('beforeunload', _emergencySaveSync);
-  window.addEventListener('pagehide', _emergencySaveSync);
+  /* A tab switch does not stop or finalize the interview recording. */
+  let emergencySaveSent = false;
+  /* Register on page exit; both events can fire for one navigation. */
+  function onPageExit() {
+    if (emergencySaveSent) return;
+    emergencySaveSent = true;
+    _emergencySaveSync();
+  }
+  window.addEventListener('beforeunload', onPageExit);
+  window.addEventListener('pagehide', onPageExit);
 
   /* ════════════════════════════════════════════════════════════════════
      STOP & FINAL UPLOAD  (normal end-interview path)
@@ -340,7 +299,7 @@ export function attachMediaRecorderModule(engine) {
   return {
     _buildRecordingStream, startRecording,
     _startBackgroundSaves, _stopBackgroundSaves,
-    _emergencySaveAsync, _emergencySaveSync,
+    _emergencySaveSync,
     stopAndUploadRecording,
   };
 }

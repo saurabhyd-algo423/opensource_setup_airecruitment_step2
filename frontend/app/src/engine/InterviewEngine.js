@@ -61,10 +61,8 @@ export class InterviewEngine {
       idError: '', setupError: '',
       integrityWarningVisible: false, integrityWarningText: '',
       lockdownToastVisible: false, lockdownToastTitle: '', lockdownToastBody: '',
-      lockdownToastTimerText: '2:00', lockdownToastBarPct: 100,
-      lockdownOverlayVisible: false, lockdownOverlayTitle: '', lockdownOverlayMsg: '',
       conflictModalVisible: false, conflictModalMessage: '',
-      reconnectToastVisible: false, reconnectToastMessage: '', reconnectToastType: 'info',
+      reconnectToastVisible: false, reconnectToastMessage: '',
       consentModalVisible: false, pendingResumeId: '',
     };
 
@@ -97,9 +95,9 @@ export class InterviewEngine {
     this._bgSaveIv = null;
     this._sessionTs = null;
     this._finishCalled = false;
-    this._emergencySaveLock = false;
 
     this._avatarSpeechResolve = null;
+    this._pageWasRefreshed = false;
 
     this._speechQueue = [];
     this._speechPending = 0;
@@ -155,6 +153,8 @@ export class InterviewEngine {
       attachIntegrityMonitor(this),
       attachTabLockdown(this),
     );
+
+    this._checkPageRefresh();
 
     // ── kick off the two fire-and-forget requests the original page did at script load ──
     this._loadConfig();
@@ -380,6 +380,28 @@ export class InterviewEngine {
     return this.connectionId;
   }
 
+  _checkPageRefresh() {
+    if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+    const navigation = window.performance?.getEntriesByType('navigation')?.[0];
+    const sessionId = sessionStorage.getItem(SESSION_ID_STORAGE_KEY);
+    if (navigation?.type !== 'reload' || !sessionId) return;
+
+    this._pageWasRefreshed = true;
+    this.showReconnectToast(
+      'You refreshed the page. We are resuming your interview from where you left off.',
+    );
+    this.api.reportIntegrityEvent({
+      session_id: sessionId,
+      event_type: 'page_refresh',
+    }).then(({ status, data }) => {
+      if (status < 200 || status >= 300) {
+        throw new Error(data.error || `HTTP ${status}`);
+      }
+    }).catch((error) => {
+      console.error('[Integrity] Failed to report page refresh:', error);
+    });
+  }
+
   showConflictModal(message) {
     this.setSnapshot({
       conflictModalVisible: true,
@@ -401,12 +423,10 @@ export class InterviewEngine {
   }
 
   /* ── Reconnect / resumption alert banner ── */
-  showReconnectToast(msg, type = 'info') {
+  showReconnectToast(msg) {
     if (this._reconnectToastTimer) { clearTimeout(this._reconnectToastTimer); this._reconnectToastTimer = null; }
-    this.setSnapshot({ reconnectToastVisible: true, reconnectToastMessage: msg, reconnectToastType: type });
-    if (type !== 'hard-stop') {
-      this._reconnectToastTimer = setTimeout(() => this.dismissReconnectToast(), 12000);
-    }
+    this.setSnapshot({ reconnectToastVisible: true, reconnectToastMessage: msg });
+    this._reconnectToastTimer = setTimeout(() => this.dismissReconnectToast(), 12000);
   }
 
   dismissReconnectToast() { this.setSnapshot({ reconnectToastVisible: false }); }
@@ -484,6 +504,11 @@ export class InterviewEngine {
     /* Fullscreen must fire synchronously in the same click-gesture tick as
        confirmConsent() is triggered by the button click, so we request it
        immediately here before any async work begins. */
+    this._lockdownRequestNotifyPermission().then((permission) => {
+      if (permission === 'denied') {
+        console.info('[Lockdown] Desktop reminders were not permitted; in-page reminders remain available.');
+      }
+    });
     this._lockdownEnterFullscreen().catch(err =>
       console.warn('[Lockdown] Fullscreen request on consent confirm:', err)
     );
@@ -562,7 +587,6 @@ export class InterviewEngine {
       sessionStorage.setItem(RESUME_ID_STORAGE_KEY, id);
       sessionStorage.setItem(SESSION_ID_STORAGE_KEY, this.sessionId);
 
-      this._lockdownRequestNotifyPermission();
       await this._lockdownEnterFullscreen().catch(err => {
         console.warn('[Lockdown] Fullscreen request after confirmed start:', err);
       });
@@ -601,12 +625,8 @@ export class InterviewEngine {
 
       // ── Tab-switch / fullscreen lockdown ──────────────────────────────
       // Requests fullscreen again if the immediate attempt above didn't take,
-      // then arms every listener. onAutoEnd routes grace-window / cap-exceeded
-      // auto-ends through the normal finishInterview() cleanup path.
-      await this._lockdownActivate(this.sessionId, (reasonCode, logMsg) => {
-        console.warn('[Lockdown] Auto-end triggered:', reasonCode, logMsg);
-        this.finishInterview();
-      });
+      // then arms the non-terminal fullscreen and tab-switch event listeners.
+      await this._lockdownActivate(this.sessionId);
 
       this.hideOverlay();
 
@@ -623,11 +643,13 @@ export class InterviewEngine {
             phasePct: Math.min(100, ((data.current_phase + 1) / PHASES.length) * 100),
           });
         }
-        if (data.reconnect_warning) {
-          const toastType = (data.reconnect_count >= 2) ? 'flagged' : 'info';
-          this.showReconnectToast(data.reconnect_warning, toastType);
-        }
+        this.showReconnectToast(
+          this._pageWasRefreshed
+            ? 'You refreshed the page. We are resuming your interview from where you left off.'
+            : data.reconnect_warning,
+        );
       }
+      this._pageWasRefreshed = false;
 
       this.startEpoch = Date.now() - ((data.elapsed_seconds || 0) * 1000);
       this.timerIv = setInterval(() => this.tickTimer(), 1000);
@@ -811,13 +833,9 @@ export class InterviewEngine {
       this.showOverlay('Interview complete. Thank you — you may now close this tab.');
       console.log('[Finish] All background saves complete');
 
-      /* Replace the saving overlay with the dedicated exit screen, unless the
-         terminal lockdown overlay is already showing (violation cap / grace
-         window expiry / candidate exit already told the full story). */
+      /* Replace the saving overlay with the dedicated exit screen. */
       this.hideOverlay();
-      if (!this.snapshot.lockdownOverlayVisible) {
-        this.setSnapshot({ uiState: 'ended' });
-      }
+      this.setSnapshot({ uiState: 'ended' });
     })();
   }
 }

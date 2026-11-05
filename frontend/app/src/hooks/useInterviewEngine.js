@@ -40,7 +40,7 @@ export function useInterviewEngine() {
       toggleSetupMic: () => engine.toggleSetupMic(),
       retrySetupDevices: () => engine.retrySetupDevices(),
       resumeLockdownFullscreen: () => engine._lockdownResume(),
-      exitViaLockdownToast: () => engine._lockdownExitViaToast(),
+      dismissLockdownWarning: () => engine._lockdownDismissWarning(),
       closeConflictModal: () => engine.closeConflictModal(),
       retryStartInterviewFromConflict: () => engine.retryStartInterviewFromConflict(),
       dismissReconnectToast: () => engine.dismissReconnectToast(),

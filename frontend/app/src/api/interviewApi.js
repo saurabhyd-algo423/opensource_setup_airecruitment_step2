@@ -79,11 +79,12 @@ export const interviewApi = {
 
   integrityFlag: (payload) => postJson('/api/integrityFlag', payload).catch(() => {}),
 
-  reportViolation: async (payload) => {
+  reportIntegrityEvent: async (payload, keepalive = false) => {
     const res = await fetch('/api/reportViolation', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      keepalive,
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data };

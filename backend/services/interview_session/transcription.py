@@ -60,8 +60,6 @@ def build_transcription_payload(sid: str, state: dict, save_reason: str = "backg
         "covered_projects":     list(state["covered_projects"]),
         "reconnect_count":      state.get("reconnect_count", 0),
         "reconnect_history":    state.get("reconnect_history", []),
-        "tab_switch_count":     state.get("tab_switch_count", 0),
-        "tab_switch_history":   state.get("tab_switch_history", []),
         "flags":                state.get("flags", []),
         "terminal_reason":      state.get("terminal_reason"),
         "auto_end_timestamp":   state.get("auto_end_timestamp"),
@@ -100,11 +98,6 @@ def auto_save_session(sid: str, state: dict, save_reason: str = "background") ->
     is_final_save = (
         save_reason in (
             "final",
-            "grace_expired",
-            "tab_switch_cap_exceeded",
-            "lockdown_grace_expired",
-            "candidate_exit",
-            "reconnect_cap_exceeded",
         )
         or state.get("terminal_reason") is not None
     )

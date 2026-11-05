@@ -59,14 +59,9 @@ INTERRUPT_MIN_PARTIAL_MS    = 500
 TURN_SUBMIT_DELAY_MS        = 150
 
 # ══════════════════════════════════════════════════════════════════════════════
-# SESSION RESUME-IN-PLACE & INTEGRITY CONSTANTS
+# SESSION RESUME-IN-PLACE CONSTANTS
 # ══════════════════════════════════════════════════════════════════════════════
-RECONNECT_GRACE_WINDOW_MINUTES = int(os.getenv("RECONNECT_GRACE_WINDOW_MINUTES", "3"))
-FREE_RECONNECT_CAP             = int(os.getenv("FREE_RECONNECT_CAP", "2"))
 CONNECTION_PING_TIMEOUT_SECONDS = int(os.getenv("CONNECTION_PING_TIMEOUT_SECONDS", "15"))
-TAB_SWITCH_CAP                 = int(os.getenv("TAB_SWITCH_CAP", "3"))
-TAB_SWITCH_GRACE_MS            = int(os.getenv("TAB_SWITCH_GRACE_MS", "2000"))
-
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -88,4 +83,3 @@ clients: dict            = {}
 clients_lock             = threading.Lock()
 interview_sessions: dict = {}
 sessions_lock            = threading.Lock()
-

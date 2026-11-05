@@ -13,8 +13,6 @@ import traceback as _tb
 from config import (
     interview_sessions,
     sessions_lock,
-    RECONNECT_GRACE_WINDOW_MINUTES,
-    FREE_RECONNECT_CAP,
 )
 from cosmos_db import fetch_resume_with_linked_jd
 from services.blob_storage import blob_storage_configured
@@ -24,7 +22,6 @@ from services.interview_session import (
     auto_save_session,
 )
 from services.anti_cheating import process_reconnect_attempt
-from .session import start_background_evaluation
 
 from . import interview_bp
 
@@ -120,7 +117,6 @@ def api_start_interview():
     res_type, res_payload, status_code = process_reconnect_attempt(
         resume_id,
         incoming_connection_id=connection_id,
-        on_eval_trigger=start_background_evaluation,
     )
 
     if res_type != "NEW":
@@ -189,4 +185,3 @@ def api_start_interview():
     except Exception as e:  # TEMP — log any uncaught exception (e.g. Azure OpenAI DeploymentNotFound)
         _start_interview_logger.exception("Uncaught exception in /api/startInterview")
         return jsonify({"error": str(e)}), 500
-

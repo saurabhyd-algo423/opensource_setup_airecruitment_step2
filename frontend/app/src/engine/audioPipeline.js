@@ -146,7 +146,6 @@ export function attachAudioPipeline(engine) {
           setupCamBtnText: 'Disable Camera',
         });
         engine.clearSetupDeviceError('camera');
-        engine._lockdownRequestNotifyPermission();
         console.log('[Camera] ON (setup screen)');
       } else {
         engine.camOn = false;
@@ -224,7 +223,6 @@ export function attachAudioPipeline(engine) {
           setupMicIndicatorActive: true,
         });
         engine.clearSetupDeviceError('microphone');
-        engine._lockdownRequestNotifyPermission();
         console.log('[Mic] Pre-enabled in setup');
       } else {
         engine.micOn = false;

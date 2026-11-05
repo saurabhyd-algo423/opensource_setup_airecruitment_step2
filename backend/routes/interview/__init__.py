@@ -19,7 +19,7 @@ single-file module, split into feature submodules:
   POST /api/uploadRecording          → upload webm recording chunk
   POST /api/finalizeInterview        → trigger background AI evaluation
   GET  /api/notifications            → HR notification bell
-  POST /api/reportViolation          → report tab-switch/fullscreen integrity violation
+  POST /api/reportViolation          → report tab-switch/fullscreen/page-refresh event
   POST /api/integrityFlag            → record camera/face/gaze integrity flag
 """
 

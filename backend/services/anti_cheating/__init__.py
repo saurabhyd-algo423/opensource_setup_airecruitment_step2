@@ -10,7 +10,7 @@ from .violation_manager import (
     record_integrity_event,
 )
 from .reconnect_manager import process_reconnect_attempt
-from .tab_switch_manager import process_tab_switch_violation
+from .tab_switch_manager import record_proctoring_event
 from .camera_integrity_manager import record_integrity_flag
 
 __all__ = [
@@ -18,8 +18,7 @@ __all__ = [
     "record_violation",
     "record_integrity_event",
     "process_reconnect_attempt",
-    "process_tab_switch_violation",
+    "record_proctoring_event",
     "record_integrity_flag",
 ]
-
 
