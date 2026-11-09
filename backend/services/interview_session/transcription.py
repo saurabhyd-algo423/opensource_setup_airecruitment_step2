@@ -72,7 +72,12 @@ def build_transcription_payload(sid: str, state: dict, save_reason: str = "backg
 
 
 
-def auto_save_session(sid: str, state: dict, save_reason: str = "background") -> bool:
+def auto_save_session(
+    sid: str,
+    state: dict,
+    save_reason: str = "background",
+    recording_timestamp: str = None,
+) -> bool:
     """
     Upload the transcription JSON to Blob Storage.
 
@@ -80,7 +85,7 @@ def auto_save_session(sid: str, state: dict, save_reason: str = "background") ->
     'final':
       1. Check if the candidate folder already exists.
       2. Delete ALL blobs in that folder (wipes old checkpoint files).
-      3. Generate a fresh timestamp shared by transcription + recording.
+      3. Use the recording timestamp for the final transcription when supplied.
       4. Store timestamp in state['final_folder_ts'] so the recording
          upload (api_upload_recording) lands in the same folder with the
          same timestamp.
@@ -103,18 +108,19 @@ def auto_save_session(sid: str, state: dict, save_reason: str = "background") ->
     )
 
     if is_final_save:
-        # Delete ALL existing blobs in the candidate folder first.
-        # This wipes old background-checkpoint transcription files and any
-        # stale recordings so the folder is clean before the definitive
-        # final files are written.
+        # Delete stale candidate files but retain recording segments already
+        # committed for this active interview (for example, before refresh).
         try:
             if check_candidate_folder_exists(resume_id):
-                result = delete_candidate_folder(resume_id)
+                result = delete_candidate_folder(
+                    resume_id,
+                    preserve_blob_names=state.get("recording_blob_names", []),
+                )
                 print(f"[AutoSave] Folder cleaned — {result['deleted']} old blob(s) removed")
         except Exception as e:
             print(f"[AutoSave] Folder cleanup warning: {e}")
 
-        fresh_ts        = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        fresh_ts        = recording_timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         safe_rid        = re.sub(r"[^A-Za-z0-9_\-.]", "_", resume_id)
         new_blob        = f"{safe_rid}/transcription_{fresh_ts}.json"
         state["transcription_blob_name"] = new_blob

@@ -5,25 +5,25 @@ blob_storage.py  —  Azure Blob Storage helper for AI Interview App
 Uploads interview recordings (audio/video) and transcription JSON
 to Azure Blob Storage, organised into per-candidate sub-folders.
 
-Both files for a session always land in the SAME folder, keyed on
-resume_id.  The folder is wiped and recreated fresh on every final
-save so the evaluation phase sees exactly one clean, up-to-date set
-of files with matching timestamps.
+Session files land in the same candidate folder, keyed on resume_id.
+Final saves remove stale files while preserving any recording segments
+already committed for the active session.
 
 Blob structure (candidate-wise folder, same timestamp for both files):
   {resume_id}/recording_{YYYYMMDD_HHMMSS}.webm      <- video/audio
   {resume_id}/transcription_{YYYYMMDD_HHMMSS}.json  <- transcript
 
-On final save the caller (_auto_save_session in main.py):
+On final save the caller (auto_save_session):
   1. Calls check_candidate_folder_exists(resume_id)
-  2. If folder exists -> calls delete_candidate_folder(resume_id)
-  3. Generates a fresh timestamp shared by both files
+  2. If folder exists -> deletes stale files but preserves active recordings
+  3. Uses the active recording timestamp when supplied
   4. Uploads transcription via upload_transcription() with new path
-  5. The final recording upload picks up the same fresh timestamp
-     from state["final_folder_ts"]
+  5. The final recording commit writes the matching WebM block blob
 
-Background / emergency saves overwrite the existing transcription
-blob in place (fixed_blob_name) without touching the folder.
+Video is staged in small ordered blocks throughout the interview and
+committed as a single WebM blob after the final transcript save. This avoids
+holding the complete recording in browser or server memory. Background /
+emergency transcript saves overwrite the existing JSON blob in place.
 
 REQUIRED .env KEYS
 ------------------
@@ -39,6 +39,7 @@ import json
 import os
 import base64
 import datetime
+import threading
 from dotenv import load_dotenv
 from azure.storage.blob import BlobBlock
 
@@ -61,6 +62,8 @@ BLOB_ACCOUNT_NAME      = os.getenv("AZURE_BLOB_ACCOUNT_NAME")
 BLOB_ACCOUNT_KEY       = os.getenv("AZURE_BLOB_ACCOUNT_KEY")
 BLOB_CONTAINER_NAME    = os.getenv("AZURE_INTERVIEW_CONTAINER", "algo-interview-files")
 EVALUATIONS_CONTAINER  = os.getenv("AZURE_BLOB_EVALUATIONS_CONTAINER", "algo-evaluations")
+_ENSURED_CONTAINERS = set()
+_ENSURE_CONTAINER_LOCK = threading.Lock()
 
 
 def _get_blob_service_client():
@@ -94,15 +97,17 @@ def _get_blob_service_client():
 
 def _ensure_container(client):
     """Create the container if it does not exist yet (idempotent)."""
-    try:
-        container_client = client.get_container_client(BLOB_CONTAINER_NAME)
-        container_client.create_container()
-        print(f"[BlobStorage] Created container '{BLOB_CONTAINER_NAME}'")
-    except Exception as e:
-        if "ContainerAlreadyExists" in str(e) or "409" in str(e):
-            pass   # already exists - fine
-        else:
-            raise
+    with _ENSURE_CONTAINER_LOCK:
+        if BLOB_CONTAINER_NAME in _ENSURED_CONTAINERS:
+            return
+        try:
+            container_client = client.get_container_client(BLOB_CONTAINER_NAME)
+            container_client.create_container()
+            print(f"[BlobStorage] Created container '{BLOB_CONTAINER_NAME}'")
+        except Exception as e:
+            if "ContainerAlreadyExists" not in str(e) and "409" not in str(e):
+                raise
+        _ENSURED_CONTAINERS.add(BLOB_CONTAINER_NAME)
 
 
 def init_blob_containers():
@@ -174,21 +179,20 @@ def check_candidate_folder_exists(resume_id: str) -> bool:
         return False
 
 
-def delete_candidate_folder(resume_id: str) -> dict:
+def delete_candidate_folder(resume_id: str, preserve_blob_names=None) -> dict:
     """
-    Delete every blob that belongs to a candidate's folder.
+    Delete candidate blobs except recordings preserved for the active session.
 
     Azure Blob Storage has no real folders - a "folder" is just a shared
-    blob-name prefix.  This function lists every blob whose name starts
-    with "{safe_resume_id}/" and deletes them all.
+    blob-name prefix. This function lists blobs whose name starts with
+    "{safe_resume_id}/" and deletes them except those explicitly preserved.
 
     Called automatically by _auto_save_session() in main.py when
     save_reason="final" so that:
-      1. All partial/background-checkpoint files from the current interview
-         (recording_..._bg1.webm, recording_..._bg2.webm, etc.) are removed.
-      2. The folder is left empty before the definitive final files are written.
-      3. The evaluation phase always receives exactly ONE clean folder
-         containing only the files from the most recent completed interview.
+      1. Stale checkpoint and prior interview files are removed.
+      2. Already-committed recording segments from a resumed active interview
+         are preserved.
+      3. The final transcript and recording are written to the same folder.
 
     Args:
         resume_id: raw resume ID string (sanitised internally)
@@ -212,7 +216,10 @@ def delete_candidate_folder(resume_id: str) -> dict:
         print(f"[BlobStorage] delete_candidate_folder: list failed - {e}")
         return {"deleted": 0, "folder": prefix, "blobs": []}
 
+    preserve_blob_names = set(preserve_blob_names or [])
     for blob in blobs:
+        if blob.name in preserve_blob_names:
+            continue
         try:
             container.delete_blob(blob.name)
             deleted_names.append(blob.name)
@@ -394,6 +401,63 @@ def upload_recording(resume_id: str, recording_bytes: bytes,
     return {
         "blob_name": blob_name,
         "blob_url":  blob_url,
+        "container": BLOB_CONTAINER_NAME,
+    }
+
+
+def stage_recording_block(
+    resume_id: str,
+    recording_id: str,
+    block_index: int,
+    recording_bytes: bytes,
+    content_type: str = "video/webm",
+) -> dict:
+    """Stage one ordered recording block without buffering the full video."""
+    client = _get_blob_service_client()
+    _ensure_container(client)
+
+    safe_id = _safe_blob_name(resume_id)
+    blob_name = f"{safe_id}/recording_{recording_id}.webm"
+    block_id = base64.b64encode(f"{block_index:08d}".encode()).decode()
+    blob_client = client.get_blob_client(container=BLOB_CONTAINER_NAME, blob=blob_name)
+    blob_client.stage_block(block_id, recording_bytes, timeout=120)
+    return {
+        "blob_name": blob_name,
+        "block_id": block_id,
+        "content_type": content_type,
+    }
+
+
+def commit_recording_blocks(
+    resume_id: str,
+    recording_id: str,
+    block_count: int,
+    content_type: str = "video/webm",
+) -> dict:
+    """Commit previously staged ordered blocks as a playable recording blob."""
+    if block_count < 1:
+        raise ValueError("A recording must contain at least one uploaded block")
+
+    client = _get_blob_service_client()
+    _ensure_container(client)
+    safe_id = _safe_blob_name(resume_id)
+    blob_name = f"{safe_id}/recording_{recording_id}.webm"
+    blob_client = client.get_blob_client(container=BLOB_CONTAINER_NAME, blob=blob_name)
+    block_list = [
+        BlobBlock(
+            block_id=base64.b64encode(f"{index:08d}".encode()).decode()
+        )
+        for index in range(block_count)
+    ]
+    blob_client.commit_block_list(
+        block_list,
+        content_settings=_media_content_settings(content_type),
+    )
+    blob_url = blob_client.url
+    print(f"[BlobStorage] Recording committed ({block_count} blocks) -> {blob_url}")
+    return {
+        "blob_name": blob_name,
+        "blob_url": blob_url,
         "container": BLOB_CONTAINER_NAME,
     }
 

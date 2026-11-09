@@ -19,6 +19,8 @@ from config import interview_sessions, sessions_lock
 from services.blob_storage import (
     blob_storage_configured,
     upload_recording,
+    stage_recording_block,
+    commit_recording_blocks,
     get_latest_transcription_blob,
 )
 from services.interview_session import PHASES, auto_save_session
@@ -173,6 +175,12 @@ def api_save_transcription():
         return jsonify({"error": "Session not found"}), 404
 
     save_reason = data.get("save_reason", "background")
+    recording_timestamp = data.get("recording_timestamp")
+    if recording_timestamp is not None and (
+        not isinstance(recording_timestamp, str)
+        or not re.fullmatch(r"\d{8}_\d{6}", recording_timestamp)
+    ):
+        return jsonify({"error": "Invalid recording_timestamp"}), 400
     resume_id   = state.get("resume_id", "unknown")
 
     if not blob_storage_configured():
@@ -181,7 +189,12 @@ def api_save_transcription():
             "hint":  "Add AZURE_BLOB_CONNECTION_STRING to .env",
         }), 503
 
-    ok = auto_save_session(sid, state, save_reason=save_reason)
+    ok = auto_save_session(
+        sid,
+        state,
+        save_reason=save_reason,
+        recording_timestamp=recording_timestamp,
+    )
     if not ok:
         return jsonify({"error": "Upload failed — check server logs"}), 500
 
@@ -194,8 +207,10 @@ def api_save_transcription():
         "folder":      f"{safe_rid}/",
     }
     if save_reason == "final":
-        resp["note"] = ("Previous interview files deleted. "
-                        "Folder now contains only the current session's final files.")
+        resp["note"] = (
+            "Stale interview files deleted; committed recording segments from "
+            "this session were preserved."
+        )
     return jsonify(resp)
 
 
@@ -232,8 +247,101 @@ def api_upload_recording():
     try:
         recording_bytes = recording_file.read()
         blob_info = upload_recording(resume_id, recording_bytes, content_type, timestamp)
+        with sessions_lock:
+            blob_names = state.setdefault("recording_blob_names", [])
+            if blob_info["blob_name"] not in blob_names:
+                blob_names.append(blob_info["blob_name"])
         print(f"[Interview] Recording saved -> {blob_info['blob_url']}")
         return jsonify({"ok": True, "resume_id": resume_id, "blob": blob_info})
+    except Exception as e:
+        _tb.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@interview_bp.route("/api/uploadRecordingBlock", methods=["POST"])
+def api_upload_recording_block():
+    """Stage a small ordered recording block directly in Azure Blob Storage."""
+    sid = (request.form.get("session_id") or "").strip()
+    recording_id = (request.form.get("recording_id") or "").strip()
+    block_index_raw = request.form.get("block_index", "")
+    block_file = request.files.get("chunk")
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+    if not state:
+        return jsonify({"error": "Session not found"}), 404
+    if not re.fullmatch(r"\d{8}_\d{6}", recording_id):
+        return jsonify({"error": "Invalid recording_id"}), 400
+    try:
+        block_index = int(block_index_raw)
+    except (TypeError, ValueError):
+        return jsonify({"error": "block_index must be an integer"}), 400
+    if block_index < 0 or block_index >= 50_000:
+        return jsonify({"error": "block_index is outside the supported range"}), 400
+    if not block_file:
+        return jsonify({"error": "No 'chunk' file in request"}), 400
+    if not blob_storage_configured():
+        return jsonify({"error": "Azure Blob Storage is not configured"}), 503
+
+    block_bytes = block_file.stream.read(1024 * 1024 + 1)
+    if not block_bytes:
+        return jsonify({"error": "Recording block is empty"}), 400
+    if len(block_bytes) > 1024 * 1024:
+        return jsonify({"error": "Recording block exceeds 1 MiB"}), 413
+
+    content_type = request.form.get("content_type") or "video/webm"
+    if content_type != "video/webm":
+        return jsonify({"error": "Only video/webm recording blocks are supported"}), 400
+    try:
+        staged = stage_recording_block(
+            state.get("resume_id", "unknown"),
+            recording_id,
+            block_index,
+            block_bytes,
+            content_type,
+        )
+        return jsonify({"ok": True, "block_index": block_index, "blob_name": staged["blob_name"]})
+    except Exception as e:
+        _tb.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@interview_bp.route("/api/completeRecording", methods=["POST"])
+def api_complete_recording():
+    """Commit staged recording blocks; supports a small page-exit beacon body."""
+    data = request.get_json(silent=True) or {}
+    sid = (data.get("session_id") or "").strip()
+    recording_id = (data.get("recording_id") or "").strip()
+    block_count = data.get("block_count")
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+    if not state:
+        return jsonify({"error": "Session not found"}), 404
+    if not re.fullmatch(r"\d{8}_\d{6}", recording_id):
+        return jsonify({"error": "Invalid recording_id"}), 400
+    if isinstance(block_count, bool) or not isinstance(block_count, int):
+        return jsonify({"error": "block_count must be an integer"}), 400
+    if block_count < 1 or block_count > 50_000:
+        return jsonify({"error": "block_count is outside the supported range"}), 400
+    if not blob_storage_configured():
+        return jsonify({"error": "Azure Blob Storage is not configured"}), 503
+
+    content_type = data.get("content_type") or "video/webm"
+    if content_type != "video/webm":
+        return jsonify({"error": "Only video/webm recordings are supported"}), 400
+    try:
+        blob_info = commit_recording_blocks(
+            state.get("resume_id", "unknown"),
+            recording_id,
+            block_count,
+            content_type,
+        )
+        with sessions_lock:
+            blob_names = state.setdefault("recording_blob_names", [])
+            if blob_info["blob_name"] not in blob_names:
+                blob_names.append(blob_info["blob_name"])
+        return jsonify({"ok": True, "blob": blob_info})
     except Exception as e:
         _tb.print_exc()
         return jsonify({"error": str(e)}), 500

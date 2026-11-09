@@ -63,6 +63,7 @@ export class InterviewEngine {
       lockdownToastVisible: false, lockdownToastTitle: '', lockdownToastBody: '',
       conflictModalVisible: false, conflictModalMessage: '',
       reconnectToastVisible: false, reconnectToastMessage: '',
+      recordingUploadError: '',
       consentModalVisible: false, pendingResumeId: '',
     };
 
@@ -138,7 +139,6 @@ export class InterviewEngine {
     this._sttCancelCount = 0;
 
     this.mediaRecorder = null;
-    this.recordedChunks = [];
     this.canvasDrawLoop = null;
     this.recAudioCtx = null;
     this.recDestination = null;
@@ -632,7 +632,10 @@ export class InterviewEngine {
 
       /* Start composited recording after a short delay so the TTS player's
          audio graph is fully unlocked before we tap its output stream. */
-      setTimeout(() => this.startRecording(), 1500);
+      this._recordingStartTimer = setTimeout(() => {
+        this._recordingStartTimer = null;
+        if (this.STATE !== 'done' && !this._finishCalled) this.startRecording();
+      }, 1500);
 
       /* ── Session resumption handling ── */
       if (data.is_resumed) {
@@ -728,6 +731,10 @@ export class InterviewEngine {
     this._stopTokenRefresh();   // clear 8-min token refresh — interview is over
     this._stopIntegrityMonitor();
     this._lockdownDeactivate();  // exit fullscreen, clear all lockdown timers & listeners
+    if (this._recordingStartTimer) {
+      clearTimeout(this._recordingStartTimer);
+      this._recordingStartTimer = null;
+    }
     sessionStorage.removeItem(SESSION_ID_STORAGE_KEY);
     sessionStorage.removeItem(RESUME_ID_STORAGE_KEY);
 
@@ -739,18 +746,14 @@ export class InterviewEngine {
     /* ── 3. Stop MediaRecorder FIRST — while mic, camera, and avatar tracks
             are still alive. This ensures the WebM container gets a proper
             end-of-stream marker and all frames/audio are flushed. ────────── */
-    if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
-      try {
-        await new Promise(resolve => {
-          this.mediaRecorder.onstop = resolve;
-          this.mediaRecorder.stop();
-        });
-        /* Give ondataavailable one tick to fire for the very last chunk */
-        await new Promise(r => setTimeout(r, 200));
-        console.log('[Finish] MediaRecorder stopped cleanly — chunks:', this.recordedChunks.length);
-      } catch (e) {
-        console.warn('[Finish] MediaRecorder stop error:', e);
-      }
+    try {
+      await this.stopAndFlushRecording();
+      console.log('[Finish] Recording stopped and staged blocks flushed');
+    } catch (e) {
+      console.error('[Finish] Recording stop or block upload failed:', e);
+      this.setSnapshot({
+        recordingUploadError: 'The video recording could not be fully uploaded. Please contact the interview team.',
+      });
     }
     if (this.canvasDrawLoop) { cancelAnimationFrame(this.canvasDrawLoop); this.canvasDrawLoop = null; }
     this.setSnapshot({ recBadgeVisible: false });
@@ -785,15 +788,31 @@ export class InterviewEngine {
       if (this.sessionId) {
         try {
           this.showOverlay('Verifying session integrity… (1/3)');
-          const d = await this.api.saveTranscription(this.sessionId, 'final');
+          const d = await this.api.saveTranscription(
+            this.sessionId,
+            'final',
+            this._recordingUploadId,
+          );
           console.log('[Finish] Transcription ✓ turns:', d.turns_saved, '| folder:', d.folder);
         } catch (e) {
           console.warn('[Finish] Transcription save failed:', e);
         }
       }
 
-      /* 7b. Trigger AI evaluation (PDF) — awaited so WebM upload follows after */
-      this.showOverlay('Processing session data… (2/3)');
+      /* 7b. Commit the staged WebM after final-save folder cleanup. */
+      if (this.sessionId) {
+        try {
+          await this.completeRecordingUpload();
+        } catch (err) {
+          console.error('[Finish] Recording commit failed:', err);
+          this.setSnapshot({
+            recordingUploadError: 'The video recording could not be fully uploaded. Please contact the interview team.',
+          });
+        }
+      }
+
+      /* 7c. Trigger AI evaluation after the recording has been committed. */
+      this.showOverlay('Processing session data… (3/3)');
       console.log('[Finish] Triggering AI Evaluation...');
       if (this.sessionId) {
         try {
@@ -802,30 +821,6 @@ export class InterviewEngine {
         } catch (err) {
           console.error('[Finish] Evaluation trigger failed:', err);
         }
-      }
-
-      /* 7c. Upload full recording (WebM) */
-      if (this.sessionId && this.recordedChunks.length) {
-        this.showOverlay('Encrypting and transmitting session media… (3/3)');
-        const mime = (this.mediaRecorder && this.mediaRecorder.mimeType) || 'video/webm';
-        const fullBlob = new Blob(this.recordedChunks, { type: mime });
-        console.log(`[Finish] Uploading full recording: ${(fullBlob.size / 1024 / 1024).toFixed(2)} MB`);
-        const fd = new FormData();
-        fd.append('session_id', this.sessionId);
-        fd.append('recording', fullBlob, `recording_${this._sessionTs || 'final'}.webm`);
-        try {
-          const res = await this.api.uploadRecording(fd);
-          const data = await res.json();
-          if (res.ok) {
-            console.log(`[Finish] Recording uploaded ✓ → ${data.blob?.blob_url}`);
-          } else {
-            console.error('[Finish] Recording upload failed:', data.error || data);
-          }
-        } catch (err) {
-          console.error('[Finish] Recording upload error:', err);
-        }
-      } else {
-        console.warn('[Finish] No recording chunks to upload');
       }
 
       if (this.recAudioCtx) { this.recAudioCtx.close().catch(() => { }); this.recAudioCtx = null; this.recDestination = null; }

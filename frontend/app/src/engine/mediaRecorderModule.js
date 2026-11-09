@@ -3,9 +3,11 @@
  * recording, periodic background transcription saves, and the emergency-save
  * paths (tab hidden / hard close). Ported from interview.js's
  * `_buildRecordingStream()` / `startRecording()` / `_startBackgroundSaves()` /
- * `_emergencySaveSync()` / `stopAndUploadRecording()`.
+ * `_emergencySaveSync()` / staged recording upload.
  */
 export function attachMediaRecorderModule(engine) {
+  const RECORDING_BLOCK_BYTES = 512 * 1024;
+
   function _buildRecordingStream() {
     /*
      * VIDEO : candidate camera (mirrored, 1280x720 canvas @ 30 fps)
@@ -161,15 +163,29 @@ export function attachMediaRecorderModule(engine) {
         videoBitsPerSecond: chosen.vbr,
         audioBitsPerSecond: chosen.abr,
       });
-      engine.recordedChunks = [];
-
       /* Fix session timestamp once — used in the final recording blob name */
       const _n = new Date();
       engine._sessionTs =
         `${_n.getFullYear()}${String(_n.getMonth() + 1).padStart(2, '0')}${String(_n.getDate()).padStart(2, '0')}` +
         `_${String(_n.getHours()).padStart(2, '00')}${String(_n.getMinutes()).padStart(2, '00')}${String(_n.getSeconds()).padStart(2, '0')}`;
 
-      engine.mediaRecorder.ondataavailable = e => { if (e.data.size > 0) engine.recordedChunks.push(e.data); };
+      engine._recordingUploadId = engine._sessionTs;
+      engine._recordingPendingChunks = [];
+      engine._recordingPendingBytes = 0;
+      engine._recordingNextBlockIndex = 0;
+      engine._recordingUploadedBlockCount = 0;
+      engine._recordingUploadPromise = Promise.resolve();
+      engine._recordingUploadError = null;
+      engine._recordingContentType = 'video/webm';
+
+      engine.mediaRecorder.ondataavailable = event => {
+        if (!event.data.size) return;
+        engine._recordingPendingChunks.push(event.data);
+        engine._recordingPendingBytes += event.data.size;
+        if (engine._recordingPendingBytes >= RECORDING_BLOCK_BYTES) {
+          _flushRecordingBlock();
+        }
+      };
 
       /* ── Chunk interval ──────────────────────────────────────────────
          100 ms chunks: small enough to avoid gap artefacts at seams,
@@ -191,10 +207,50 @@ export function attachMediaRecorderModule(engine) {
      BACKGROUND SAVES
      ════════════════════════════════════════════════════════════════════
      Every 30 s once recording starts: POST /api/saveTranscription
-     (save_reason:"background"). Recording itself is NOT uploaded in
-     background chunks — it accumulates in recordedChunks[] and is uploaded
-     as one complete file on interview end or emergency save.
+     (save_reason:"background"). Video is staged to Azure in small blocks
+     throughout the interview and committed on interview end or page exit.
      ════════════════════════════════════════════════════════════════════ */
+  function _flushRecordingBlock() {
+    if (!engine._recordingPendingChunks?.length) return engine._recordingUploadPromise;
+
+    const parts = engine._recordingPendingChunks;
+    const blockSize = engine._recordingPendingBytes;
+    engine._recordingPendingChunks = [];
+    engine._recordingPendingBytes = 0;
+    const blockIndex = engine._recordingNextBlockIndex++;
+    const block = new Blob(parts, { type: engine._recordingContentType || 'video/webm' });
+
+    engine._recordingUploadPromise = engine._recordingUploadPromise.then(async () => {
+      if (engine._recordingUploadError) return;
+
+      const formData = new FormData();
+      formData.append('session_id', engine.sessionId);
+      formData.append('recording_id', engine._recordingUploadId);
+      formData.append('block_index', String(blockIndex));
+      formData.append('content_type', engine._recordingContentType || 'video/webm');
+      formData.append('chunk', block, `recording_${blockIndex}.webm`);
+
+      let lastError;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const response = await engine.api.uploadRecordingBlock(formData);
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+          engine._recordingUploadedBlockCount = blockIndex + 1;
+          console.log(`[Recorder] Staged block ${blockIndex + 1} (${(blockSize / 1024).toFixed(0)} KB)`);
+          return;
+        } catch (error) {
+          lastError = error;
+          if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 500));
+        }
+      }
+
+      engine._recordingUploadError = lastError;
+      console.error(`[Recorder] Block ${blockIndex} upload failed:`, lastError);
+    });
+    return engine._recordingUploadPromise;
+  }
+
   function _startBackgroundSaves() {
     engine._bgSaveIv = setInterval(() => {
       if (!engine.sessionId || engine.STATE === 'idle' || engine.STATE === 'done') return;
@@ -221,17 +277,18 @@ export function attachMediaRecorderModule(engine) {
     engine.api.disconnectBeacon(engine.sessionId, engine._getConnectionId());
     console.log('[Emergency] Disconnect beacon sent');
 
-    engine.api.saveTranscriptionBeacon(engine.sessionId, 'final');
+    engine.api.saveTranscriptionBeacon(engine.sessionId, 'emergency');
     console.log('[Emergency] Transcription beacon sent');
 
-    if (engine.recordedChunks.length) {
-      const mime = (engine.mediaRecorder && engine.mediaRecorder.mimeType) || 'video/webm';
-      const fullBlob = new Blob(engine.recordedChunks, { type: mime });
-      const fd = new FormData();
-      fd.append('session_id', engine.sessionId);
-      fd.append('recording', fullBlob, `recording_${engine._sessionTs || 'unk'}.webm`);
-      engine.api.uploadRecording(fd, true).catch(() => { });
-      console.log('[Emergency] Recording keepalive-fetch sent:', (fullBlob.size / 1024 / 1024).toFixed(2), 'MB');
+    if (engine._recordingUploadedBlockCount && engine._recordingUploadId) {
+      const sent = engine.api.completeRecordingBeacon({
+        session_id: engine.sessionId,
+        recording_id: engine._recordingUploadId,
+        block_count: engine._recordingUploadedBlockCount,
+        content_type: engine._recordingContentType || 'video/webm',
+      });
+      if (!sent) console.warn('[Emergency] Recording commit beacon was not accepted');
+      else console.log('[Emergency] Recording commit beacon sent');
     }
   }
 
@@ -247,59 +304,57 @@ export function attachMediaRecorderModule(engine) {
   window.addEventListener('pagehide', onPageExit);
 
   /* ════════════════════════════════════════════════════════════════════
-     STOP & FINAL UPLOAD  (normal end-interview path)
+     STOP, FLUSH AND COMMIT RECORDING
      ════════════════════════════════════════════════════════════════════ */
-  function stopAndUploadRecording() {
+  async function stopAndFlushRecording() {
     _stopBackgroundSaves();
     if (engine.canvasDrawLoop) { cancelAnimationFrame(engine.canvasDrawLoop); engine.canvasDrawLoop = null; }
     engine.setSnapshot({ recBadgeVisible: false });
 
-    async function _uploadFullRecording() {
-      if (!engine.sessionId || !engine.recordedChunks.length) {
-        console.warn('[Recorder] No recording data to upload');
-        return;
-      }
-      const mime = (engine.mediaRecorder && engine.mediaRecorder.mimeType) || 'video/webm';
-      const fullBlob = new Blob(engine.recordedChunks, { type: mime });
-      console.log(`[Recorder] Full recording: ${(fullBlob.size / 1024 / 1024).toFixed(2)} MB — uploading…`);
-
-      const fd = new FormData();
-      fd.append('session_id', engine.sessionId);
-      fd.append('recording', fullBlob, `recording_${engine._sessionTs || 'final'}.webm`);
-      try {
-        const res = await engine.api.uploadRecording(fd);
-        const data = await res.json();
-        if (res.ok) {
-          console.log(`[Recorder] Full recording uploaded ✓ → ${data.blob?.blob_url}`);
-        } else {
-          console.error('[Recorder] Full recording upload failed:', data.error || data);
-        }
-      } catch (err) {
-        console.error('[Recorder] Full recording upload error:', err);
-      }
+    if (engine.mediaRecorder?.state === 'recording') {
+      await new Promise((resolve, reject) => {
+        engine.mediaRecorder.addEventListener('stop', resolve, { once: true });
+        engine.mediaRecorder.addEventListener(
+          'error',
+          event => reject(event.error),
+          { once: true },
+        );
+        engine.mediaRecorder.stop();
+      });
     }
 
-    if (!engine.mediaRecorder || engine.mediaRecorder.state === 'inactive') {
-      console.warn('[Recorder] MediaRecorder already inactive — uploading collected chunks');
-      const p = _uploadFullRecording();
-      if (engine.recAudioCtx) { engine.recAudioCtx.close().catch(() => { }); engine.recAudioCtx = null; engine.recDestination = null; }
-      return p;
+    await _flushRecordingBlock();
+    await engine._recordingUploadPromise;
+    if (engine._recordingUploadError) throw engine._recordingUploadError;
+    if (engine.recAudioCtx) {
+      await engine.recAudioCtx.close().catch(() => {});
+      engine.recAudioCtx = null;
+      engine.recDestination = null;
     }
+    return engine._recordingUploadedBlockCount;
+  }
 
-    return new Promise(resolve => {
-      engine.mediaRecorder.onstop = async () => {
-        await _uploadFullRecording();
-        if (engine.recAudioCtx) { engine.recAudioCtx.close().catch(() => { }); engine.recAudioCtx = null; engine.recDestination = null; }
-        resolve();
-      };
-      engine.mediaRecorder.stop();
+  async function completeRecordingUpload() {
+    if (!engine.sessionId) throw new Error('Cannot commit recording without an interview session');
+    if (!engine._recordingUploadedBlockCount) throw new Error('No recording blocks were staged');
+    if (engine._recordingUploadError) throw engine._recordingUploadError;
+
+    const response = await engine.api.completeRecording({
+      session_id: engine.sessionId,
+      recording_id: engine._recordingUploadId,
+      block_count: engine._recordingUploadedBlockCount,
+      content_type: engine._recordingContentType || 'video/webm',
     });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    console.log(`[Recorder] Recording uploaded ✓ → ${data.blob?.blob_url}`);
+    return data.blob;
   }
 
   return {
     _buildRecordingStream, startRecording,
     _startBackgroundSaves, _stopBackgroundSaves,
     _emergencySaveSync,
-    stopAndUploadRecording,
+    stopAndFlushRecording, completeRecordingUpload,
   };
 }

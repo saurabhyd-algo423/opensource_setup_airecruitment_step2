@@ -16,7 +16,9 @@ single-file module, split into feature submodules:
   POST /api/aiInterruptStream        → AI-initiated interrupt (SSE stream)
   GET  /api/sessionStatus            → current phase / progress
   POST /api/saveTranscription        → background / final transcript save
-  POST /api/uploadRecording          → upload webm recording chunk
+  POST /api/uploadRecordingBlock     → stage a webm recording block in Blob Storage
+  POST /api/completeRecording        → commit staged webm blocks
+  POST /api/uploadRecording          → legacy single-request webm upload
   POST /api/finalizeInterview        → trigger background AI evaluation
   GET  /api/notifications            → HR notification bell
   POST /api/reportViolation          → report tab-switch/fullscreen/page-refresh event

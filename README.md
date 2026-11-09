@@ -291,7 +291,8 @@ to use `dockerhubalgo/algo-interviewer:20261016`. The container listens on port
 | `POST` | `/api/userResponseStream` | Streams the candidate's answer, returns the next AI question (SSE) |
 | `GET` | `/api/sessionStatus` | Polled by the client every 5s |
 | `POST` | `/api/saveTranscription` | Periodic transcript autosave |
-| `POST` | `/api/uploadRecording` | Uploads the candidate's recording |
+| `POST` | `/api/uploadRecordingBlock` | Stages a small candidate recording block in Azure Blob Storage |
+| `POST` | `/api/completeRecording` | Commits staged recording blocks into a WebM blob |
 | `POST` | `/api/finalizeInterview` | Ends the session; kicks off background evaluation |
 | `GET` | `/api/healthcheck` | Liveness check |
 

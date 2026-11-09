@@ -57,17 +57,29 @@ export const interviewApi = {
     return { status: res.status, data };
   },
 
-  saveTranscription: (session_id, save_reason) =>
-    postJson('/api/saveTranscription', { session_id, save_reason }),
+  saveTranscription: (session_id, save_reason, recording_timestamp) =>
+    postJson('/api/saveTranscription', { session_id, save_reason, recording_timestamp }),
 
-  saveTranscriptionBeacon: (session_id, save_reason) =>
+  saveTranscriptionBeacon: (session_id, save_reason, recording_timestamp) =>
     navigator.sendBeacon(
       '/api/saveTranscription',
-      new Blob([JSON.stringify({ session_id, save_reason })], { type: 'application/json' })
+      new Blob([JSON.stringify({ session_id, save_reason, recording_timestamp })], { type: 'application/json' })
     ),
 
   uploadRecording: (formData, keepalive = false) =>
     fetch('/api/uploadRecording', { method: 'POST', body: formData, keepalive }),
+
+  uploadRecordingBlock: (formData) =>
+    fetch('/api/uploadRecordingBlock', { method: 'POST', body: formData }),
+
+  completeRecording: (payload) =>
+    postJson('/api/completeRecording', payload),
+
+  completeRecordingBeacon: (payload) =>
+    navigator.sendBeacon(
+      '/api/completeRecording',
+      new Blob([JSON.stringify(payload)], { type: 'application/json' })
+    ),
 
   finalizeInterview: (session_id) => postJson('/api/finalizeInterview', { session_id }),
 
