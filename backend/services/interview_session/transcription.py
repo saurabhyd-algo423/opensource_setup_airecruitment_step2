@@ -25,6 +25,13 @@ from services.blob_storage import (
     delete_candidate_folder,
 )
 
+_INDIA_TIMEZONE = datetime.timezone(datetime.timedelta(hours=5, minutes=30), name="IST")
+
+
+def _format_india_timestamp(value: datetime.datetime) -> str:
+    return value.astimezone(_INDIA_TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # TRANSCRIPTION SAVE HELPERS
 # ══════════════════════════════════════════════════════════════════════════════
@@ -49,8 +56,8 @@ def build_transcription_payload(sid: str, state: dict, save_reason: str = "backg
         "jd_id":                state.get("jd_id", ""),
         "recruiter_comment_id": state.get("recruiter_comment_id"),
         "candidate_name":       state.get("candidate_name", ""),
-        "start_time":           state["interview_start"].strftime("%Y-%m-%d %H:%M:%S"),
-        "end_time":             datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "start_time":           _format_india_timestamp(state["interview_start"]),
+        "end_time":             _format_india_timestamp(datetime.datetime.now()),
         "save_reason":          save_reason,
         "total_turns":          len(numbered_turns),
         "resume_skills":        state["resume_skills"],
