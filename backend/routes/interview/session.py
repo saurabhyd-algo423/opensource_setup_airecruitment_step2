@@ -189,6 +189,10 @@ def api_save_transcription():
             "hint":  "Add AZURE_BLOB_CONNECTION_STRING to .env",
         }), 503
 
+    if save_reason == "final":
+        with sessions_lock:
+            state["active"] = False
+
     ok = auto_save_session(
         sid,
         state,

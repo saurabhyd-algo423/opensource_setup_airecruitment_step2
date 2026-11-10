@@ -109,3 +109,30 @@ def test_finalize_interview_starts_evaluation_only_once(monkeypatch):
 
     with sessions_lock:
         interview_sessions.clear()
+
+
+def test_final_transcription_save_marks_session_inactive(monkeypatch):
+    state = create_session("Resume text", "JD text", "Test Candidate")
+    state["resume_id"] = "resume-final-save"
+    with sessions_lock:
+        interview_sessions.clear()
+        interview_sessions["sid-final-save"] = state
+
+    saved_states = []
+    monkeypatch.setattr(session_routes, "blob_storage_configured", lambda: True)
+    monkeypatch.setattr(
+        session_routes,
+        "auto_save_session",
+        lambda sid, saved_state, **kwargs: saved_states.append(saved_state) or True,
+    )
+
+    response = _client().post(
+        "/api/saveTranscription",
+        json={"session_id": "sid-final-save", "save_reason": "final"},
+    )
+
+    assert response.status_code == 200
+    assert state["active"] is False
+    assert saved_states == [state]
+    with sessions_lock:
+        interview_sessions.clear()

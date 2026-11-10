@@ -696,13 +696,13 @@ export class InterviewEngine {
      ════════════════════════════════════════════════════════════════════ */
   async endInterview() {
     if (!confirm('End the interview now?')) return;
+    if (this._finishCalled) return;
     if (this.STATE === 'speaking') {
       if (this.tts) this.tts.cancel();
       this._speechQueue = [];
       this._speechPending = 0;
     }
-    this.STATE = 'thinking';
-    await this.handleUserInput('end interview');
+    await this.finishInterview();
   }
 
   async finishInterview() {
