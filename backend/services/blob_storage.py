@@ -90,24 +90,25 @@ def _get_blob_service_client():
 
     raise EnvironmentError(
         "Azure Blob Storage is not configured. Add one of these to .env:\n"
-        "  AZURE_BLOB_CONNECTION_STRING=DefaultEndpointsProtocol=https;...\n"
+        "  AZURE_BLOB_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...\n"
         "  OR both AZURE_BLOB_ACCOUNT_NAME and AZURE_BLOB_ACCOUNT_KEY"
     )
 
 
-def _ensure_container(client):
-    """Create the container if it does not exist yet (idempotent)."""
+def _ensure_container(client, container_name: str = None):
+    """Create the configured container if it does not exist yet (idempotent)."""
+    target = container_name or BLOB_CONTAINER_NAME
     with _ENSURE_CONTAINER_LOCK:
-        if BLOB_CONTAINER_NAME in _ENSURED_CONTAINERS:
+        if target in _ENSURED_CONTAINERS:
             return
         try:
-            container_client = client.get_container_client(BLOB_CONTAINER_NAME)
+            container_client = client.get_container_client(target)
             container_client.create_container()
-            print(f"[BlobStorage] Created container '{BLOB_CONTAINER_NAME}'")
+            print(f"[BlobStorage] Created container '{target}'")
         except Exception as e:
             if "ContainerAlreadyExists" not in str(e) and "409" not in str(e):
                 raise
-        _ENSURED_CONTAINERS.add(BLOB_CONTAINER_NAME)
+        _ENSURED_CONTAINERS.add(target)
 
 
 def init_blob_containers():
@@ -270,7 +271,7 @@ def upload_transcription(resume_id: str, transcription_data: dict,
     import json
 
     client = _get_blob_service_client()
-    _ensure_container(client)
+    _ensure_container(client, BLOB_CONTAINER_NAME)
 
     safe_id = _safe_blob_name(resume_id)
 
@@ -305,6 +306,7 @@ def upload_transcription(resume_id: str, transcription_data: dict,
         "container": BLOB_CONTAINER_NAME,
     }
 
+
 def get_latest_transcription_blob(resume_id):
     """Downloads the most recent JSON transcript for the candidate."""
     try:
@@ -312,11 +314,11 @@ def get_latest_transcription_blob(resume_id):
         container_client = blob_service_client.get_container_client(BLOB_CONTAINER_NAME) # or your container name
         prefix = f"{resume_id}/"
         blobs = list(container_client.list_blobs(name_starts_with=prefix))
-        
+
         # Filter for JSON transcripts only
         json_blobs = [b for b in blobs if b.name.endswith('.json')]
         if not json_blobs: return None
-        
+
         # Get the newest one
         latest = sorted(json_blobs, key=lambda x: x.name, reverse=True)[0]
         blob_client = container_client.get_blob_client(latest.name)
@@ -324,6 +326,8 @@ def get_latest_transcription_blob(resume_id):
     except Exception as e:
         print(f"Blob Fetch Error: {e}")
         return None
+
+
 # =============================================================================
 # UPLOAD: RECORDING
 # =============================================================================
@@ -361,7 +365,7 @@ def upload_recording(resume_id: str, recording_bytes: bytes,
         }
     """
     client = _get_blob_service_client()
-    _ensure_container(client)
+    _ensure_container(client, BLOB_CONTAINER_NAME)
 
     ts      = timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     safe_id = _safe_blob_name(resume_id)
@@ -414,7 +418,7 @@ def stage_recording_block(
 ) -> dict:
     """Stage one ordered recording block without buffering the full video."""
     client = _get_blob_service_client()
-    _ensure_container(client)
+    _ensure_container(client, BLOB_CONTAINER_NAME)
 
     safe_id = _safe_blob_name(resume_id)
     blob_name = f"{safe_id}/recording_{recording_id}.webm"
@@ -439,7 +443,7 @@ def commit_recording_blocks(
         raise ValueError("A recording must contain at least one uploaded block")
 
     client = _get_blob_service_client()
-    _ensure_container(client)
+    _ensure_container(client, BLOB_CONTAINER_NAME)
     safe_id = _safe_blob_name(resume_id)
     blob_name = f"{safe_id}/recording_{recording_id}.webm"
     blob_client = client.get_blob_client(container=BLOB_CONTAINER_NAME, blob=blob_name)
@@ -462,31 +466,20 @@ def commit_recording_blocks(
     }
 
 
-
-
 def upload_pdf(resume_id: str, pdf_path: str,
                timestamp: str = None) -> dict:
     """
-    Upload an evaluation PDF report to Azure Blob Storage, into the same
-    candidate folder that holds the transcription and recording:
+    Upload an evaluation PDF report to Azure Blob Storage.
 
+    This is stored in the configured evaluations container (default:
+    "algo-evaluations") rather than the interview-media container.
+
+    Blob name remains candidate-scoped for easy lookup:
         {resume_id}/evaluation_{YYYYMMDD_HHMMSS}.pdf
-
-    Args:
-        resume_id: raw resume ID string (used as the folder name)
-        pdf_path:  local path to the generated PDF file
-        timestamp: optional pre-generated YYYYMMDD_HHMMSS string;
-                   auto-generated from now() if not provided
-
-    Returns:
-        {
-            "blob_name": "{resume_id}/evaluation_....pdf",
-            "blob_url":  "https://....blob.core.windows.net/...",
-            "container": "interview-files"
-        }
     """
     client = _get_blob_service_client()
-    _ensure_container(client)
+    target_container = EVALUATIONS_CONTAINER or BLOB_CONTAINER_NAME
+    _ensure_container(client, target_container)
 
     ts      = timestamp or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     safe_id = _safe_blob_name(resume_id)
@@ -497,7 +490,7 @@ def upload_pdf(resume_id: str, pdf_path: str,
 
     from azure.storage.blob import ContentSettings
     blob_client = client.get_blob_client(
-        container=BLOB_CONTAINER_NAME,
+        container=target_container,
         blob=blob_name,
     )
     blob_client.upload_blob(
@@ -507,13 +500,13 @@ def upload_pdf(resume_id: str, pdf_path: str,
     )
 
     blob_url = blob_client.url
-    print(f"[BlobStorage] Evaluation PDF uploaded "
+    print(f"[BlobStorage] Evaluation PDF uploaded to '{target_container}' "
           f"({len(pdf_bytes):,} bytes) -> {blob_url}")
 
     return {
         "blob_name": blob_name,
         "blob_url":  blob_url,
-        "container": BLOB_CONTAINER_NAME,
+        "container": target_container,
     }
 
 
