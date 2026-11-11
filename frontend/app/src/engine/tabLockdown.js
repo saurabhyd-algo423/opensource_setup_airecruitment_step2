@@ -6,6 +6,7 @@ export function attachTabLockdown(engine) {
   let active = false;
   let listenersAdded = false;
   let awayReported = false;
+  let desktopReminder = null;
   const ORIGINAL_TITLE = typeof document !== 'undefined' ? document.title : '';
   const RETURN_MESSAGE =
     'You have exited fullscreen. Please return to fullscreen to continue.';
@@ -47,16 +48,31 @@ export function attachTabLockdown(engine) {
   }
 
   function showDesktopReminder() {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (typeof Notification === 'undefined') {
+      log('Desktop notifications are not supported by this browser.', 'error');
+      return;
+    }
+    if (Notification.permission !== 'granted') {
+      log(`Desktop notification permission is "${Notification.permission}"; enable it in browser site settings.`, 'error');
+      return;
+    }
     try {
+      if (desktopReminder) desktopReminder.close();
       const notification = new Notification('AI interview reminder', {
         body: RETURN_MESSAGE,
         tag: 'interview-fullscreen-reminder',
-        renotify: false,
+        renotify: true,
+        requireInteraction: true,
       });
+      desktopReminder = notification;
       notification.onclick = () => {
         window.focus();
+        _lockdownResume();
         notification.close();
+        if (desktopReminder === notification) desktopReminder = null;
+      };
+      notification.onclose = () => {
+        if (desktopReminder === notification) desktopReminder = null;
       };
     } catch (error) {
       log(`Could not display desktop reminder: ${error.message}`, 'error');
@@ -109,6 +125,10 @@ export function attachTabLockdown(engine) {
 
   function onWindowFocus() {
     awayReported = false;
+    if (desktopReminder) {
+      desktopReminder.close();
+      desktopReminder = null;
+    }
   }
 
   function onKeydown(event) {

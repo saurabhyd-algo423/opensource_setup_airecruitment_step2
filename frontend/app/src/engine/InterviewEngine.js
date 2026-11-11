@@ -505,8 +505,8 @@ export class InterviewEngine {
        confirmConsent() is triggered by the button click, so we request it
        immediately here before any async work begins. */
     this._lockdownRequestNotifyPermission().then((permission) => {
-      if (permission === 'denied') {
-        console.info('[Lockdown] Desktop reminders were not permitted; in-page reminders remain available.');
+      if (permission !== 'granted') {
+        console.info(`[Lockdown] Desktop reminders are unavailable (${permission}); enable notifications in browser site settings.`);
       }
     });
     this._lockdownEnterFullscreen().catch(err =>
