@@ -64,7 +64,7 @@ export default function ConsentModal({ snapshot, actions }) {
           <div className="item-body">
             <h4>Screen</h4>
             <p>
-              You are required to remain in fullscreen mode. Switching tabs, minimizing the window, or exiting fullscreen is tracked. The first two violations trigger a warning and a short grace period. <strong>A third confirmed violation will automatically end the interview.</strong> Certain shortcuts, including copy, paste, and print, are disabled.
+              You are required to remain in fullscreen mode during the interview to maintain a consistent assessment environment. Switching tabs, minimizing the window, or exiting fullscreen is monitored for review. These signals are used to support interview quality and continuity and are not used to raise formal violations or automatically end the session.
             </p>
           </div>
         </div>
@@ -82,7 +82,7 @@ export default function ConsentModal({ snapshot, actions }) {
           <div className="item-body">
             <h4>Connection</h4>
             <p>
-              If your connection drops or the page is refreshed, you may resume the interview — up to <strong>2 times</strong>. Each time, you have <strong>3 minutes</strong> to return, and the timer is paused during this period. A third reconnection, or a failure to return within 3 minutes, will automatically end the interview.
+              If your connection drops or the page refreshes, you may rejoin the interview as needed. Temporary interruptions are tracked to support continuity of the assessment and to help us resume the session without disruption. No automatic termination is triggered solely by reconnection activity.
             </p>
           </div>
         </div>
@@ -118,7 +118,7 @@ export default function ConsentModal({ snapshot, actions }) {
               onChange={(e) => setChecked(e.target.checked)}
             />
             <span>
-              I have read and understood the above. I consent to video and audio recording and understand that my interview may be automatically terminated if these conditions are violated.
+              I have read and understood the above. I consent to video and audio recording and acknowledge that my interview may be monitored for assessment and quality purposes.
             </span>
           </label>
 
