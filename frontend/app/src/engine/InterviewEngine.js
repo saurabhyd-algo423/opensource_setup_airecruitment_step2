@@ -40,7 +40,7 @@ export class InterviewEngine {
 
     // ── UI snapshot React renders from ──
     this.snapshot = {
-      uiState: 'setup',              // 'setup' | 'interview' | 'ended'
+      uiState: 'setup',              // 'setup' | 'interview' | 'ending' | 'ended'
       statusText: 'Not started', statusClass: '',
       timerText: '30:00', timerVisible: false,
       phaseBarVisible: false, phaseName: 'GREETING', phasePct: 0,
@@ -739,7 +739,7 @@ export class InterviewEngine {
     sessionStorage.removeItem(RESUME_ID_STORAGE_KEY);
 
     /* ── 2. Immediate UI cleanup — happens before any async work ─────────── */
-    this.setSnapshot({ subtitleText: '', endBtnVisible: false });
+    this.setSnapshot({ subtitleText: '', endBtnVisible: false, uiState: 'ending' });
     this.showMicPill('');
     this.setStatus('Interview completed.');   // final status — never changes again
 

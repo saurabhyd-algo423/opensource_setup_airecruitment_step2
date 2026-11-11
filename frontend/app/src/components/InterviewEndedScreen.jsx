@@ -1,8 +1,9 @@
 // InterviewEndedScreen.jsx — success screen shown once the interview is complete.
 export default function InterviewEndedScreen({ snapshot }) {
+  const ending = snapshot.uiState === 'ending';
   const recordingFailed = Boolean(snapshot.recordingUploadError);
   return (
-    <div id="interview-ended-screen" style={{ display: snapshot.uiState === 'ended' ? 'flex' : 'none' }}>
+    <div id="interview-ended-screen" style={{ display: ending || snapshot.uiState === 'ended' ? 'flex' : 'none' }}>
       <div
         id="interview-ended-card"
         style={recordingFailed ? {
@@ -25,9 +26,17 @@ export default function InterviewEndedScreen({ snapshot }) {
             </svg>
           )}
         </div>
-        <h2>{recordingFailed ? 'Interview completed with an upload issue' : 'Interview completed'}</h2>
+        <h2>
+          {ending
+            ? 'Ending interview...'
+            : recordingFailed
+            ? 'Interview completed with an upload issue'
+            : 'Interview completed'}
+        </h2>
         <p>
-          {recordingFailed
+          {ending
+            ? "Your interview has ended. We're securing your recording and submitting your session. Please keep this tab open briefly."
+            : recordingFailed
             ? snapshot.recordingUploadError
             : 'You have successfully completed the interview. It has been submitted to HR for evaluation.'}
         </p>
