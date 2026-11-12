@@ -13,6 +13,7 @@ import re
 import json
 
 from config import openai_client, AZURE_OAI_DEPLOYMENT, SEMANTIC_VAD_MIN_WORDS
+from services.cost_tracker import cost_context
 from services.interview_session.phases_config import PHASES
 from services.interview_session.prompts import _VAD_SYS, _CANDIDATE_ANALYSIS_SYS
 
@@ -30,13 +31,14 @@ def semantic_vad_check(text: str, is_final: bool = False) -> dict:
     if words < SEMANTIC_VAD_MIN_WORDS:
         return {"is_speech": False, "is_complete": False, "reason": "too_short"}
     try:
-        r = openai_client.chat.completions.create(
-            model=AZURE_OAI_DEPLOYMENT, max_tokens=5, temperature=0,
-            messages=[
-                {"role": "system", "content": _VAD_SYS},
-                {"role": "user",   "content": f'Transcript: "{text}"'},
-            ],
-        )
+        with cost_context(purpose="semantic_vad"):
+            r = openai_client.chat.completions.create(
+                model=AZURE_OAI_DEPLOYMENT, max_tokens=5, temperature=0,
+                messages=[
+                    {"role": "system", "content": _VAD_SYS},
+                    {"role": "user",   "content": f'Transcript: "{text}"'},
+                ],
+            )
         label       = r.choices[0].message.content.strip().upper()
         parts       = label.split()
         is_speech   = parts[0].startswith("SPEECH") if parts else True
@@ -96,13 +98,16 @@ def analyze_candidate_speech(state: dict, partial_text: str) -> dict:
     )
 
     try:
-        r = openai_client.chat.completions.create(
-            model=AZURE_OAI_DEPLOYMENT, max_tokens=80, temperature=0,
-            messages=[
-                {"role": "system", "content": _CANDIDATE_ANALYSIS_SYS},
-                {"role": "user",   "content": analysis_prompt},
-            ],
-        )
+        with cost_context(purpose="interrupt_analysis",
+                          session_id=state.get("session_id"),
+                          resume_id=state.get("resume_id")):
+            r = openai_client.chat.completions.create(
+                model=AZURE_OAI_DEPLOYMENT, max_tokens=80, temperature=0,
+                messages=[
+                    {"role": "system", "content": _CANDIDATE_ANALYSIS_SYS},
+                    {"role": "user",   "content": analysis_prompt},
+                ],
+            )
         raw = r.choices[0].message.content.strip()
         # Strip markdown fences if model includes them despite instructions
         raw = re.sub(r"```(?:json)?|```", "", raw).strip()

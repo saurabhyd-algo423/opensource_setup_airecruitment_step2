@@ -9,7 +9,6 @@ COPY frontend/app/ ./
 RUN npm run build
 
 FROM python:3.10-slim
-FROM python:3.10-slim
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1

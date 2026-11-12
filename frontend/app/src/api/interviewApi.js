@@ -72,6 +72,9 @@ export const interviewApi = {
   uploadRecordingBlock: (formData) =>
     fetch('/api/uploadRecordingBlock', { method: 'POST', body: formData }),
 
+  getRecordingSasToken: (session_id, recording_id) =>
+    postJson('/api/getRecordingSasToken', { session_id, recording_id }),
+
   completeRecording: (payload) =>
     postJson('/api/completeRecording', payload),
 

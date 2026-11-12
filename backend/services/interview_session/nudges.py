@@ -16,11 +16,18 @@ import json
 import datetime
 
 from config import openai_client, AZURE_OAI_DEPLOYMENT
+from services.cost_tracker import cost_context
 from services.interview_session.phases_config import PHASES
 from services.interview_session.prompts import _NUDGE_PROMPTS
 from services.interview_session.phase_manager import _phase_ctx, _should_advance, _cover
 from services.interview_session.transcription import save_turn_async
 from services.interview_session.response_generation import _SENTENCE_ENDS
+
+
+from services.cost_tracker import cost_context
+
+
+from services.cost_tracker import cost_context
 
 
 def generate_nudge(state: dict, nudge_type: str, candidate_text: str = "") -> str:
@@ -46,13 +53,15 @@ def generate_nudge(state: dict, nudge_type: str, candidate_text: str = "") -> st
         user_content += f"\nCandidate's partial response: \"{candidate_text[:300]}\""
 
     try:
-        r = openai_client.chat.completions.create(
-            model=AZURE_OAI_DEPLOYMENT, max_tokens=60, temperature=0.7,
-            messages=[
-                {"role": "system", "content": instruction},
-                {"role": "user",   "content": user_content},
-            ],
-        )
+        with cost_context(purpose="nudge", session_id=state.get("session_id"),
+                          resume_id=state.get("resume_id")):
+            r = openai_client.chat.completions.create(
+                model=AZURE_OAI_DEPLOYMENT, max_tokens=60, temperature=0.7,
+                messages=[
+                    {"role": "system", "content": instruction},
+                    {"role": "user",   "content": user_content},
+                ],
+            )
         return r.choices[0].message.content.strip()
     except Exception as e:
         print(f"[Nudge] Error: {e}")
@@ -117,10 +126,12 @@ def stream_nudge(state: dict, sid: str, nudge_type: str, candidate_text: str = "
         collected     = []
         question_sent = False
         try:
-            stream = openai_client.chat.completions.create(
-                model=AZURE_OAI_DEPLOYMENT, max_tokens=150,
-                temperature=0.7, messages=msgs, stream=True,
-            )
+            with cost_context(purpose="nudge", session_id=sid,
+                              resume_id=state.get("resume_id")):
+                stream = openai_client.chat.completions.create(
+                    model=AZURE_OAI_DEPLOYMENT, max_tokens=150,
+                    temperature=0.7, messages=msgs, stream=True,
+                )
             for chunk in stream:
                 if not chunk.choices: continue
                 delta = chunk.choices[0].delta

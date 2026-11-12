@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 from dotenv import load_dotenv
-from azure.storage.blob import BlobBlock
+from azure.storage.blob import BlobBlock, generate_blob_sas, BlobSasPermissions
 
 try:
     from azure.storage.blob import BlobServiceClient
@@ -30,6 +30,70 @@ BLOB_CONTAINER_NAME = os.getenv("AZURE_INTERVIEW_CONTAINER", "algo-interview-fil
 EVALUATIONS_CONTAINER = os.getenv("AZURE_BLOB_EVALUATIONS_CONTAINER", "algo-evaluations")
 _ENSURED_CONTAINERS = set()
 _ENSURE_CONTAINER_LOCK = threading.Lock()
+
+
+def get_recording_sas_token(resume_id: str, recording_id: str, expiry_minutes: int = 60) -> dict:
+    """
+    Generate a SAS token for direct browser upload to a specific recording blob.
+    
+    The token allows write (create/block blob) permissions on a specific blob path.
+    Frontend can use this to upload directly to Azure Blob Storage without proxying through backend.
+    
+    Args:
+        resume_id: Candidate's resume ID (used as folder prefix)
+        recording_id: Unique recording identifier (timestamp format: YYYYMMDD_HHMMSS)
+        expiry_minutes: Token validity in minutes (default 60)
+    
+    Returns:
+        Dict with sas_token, blob_url, blob_name, container_name
+    """
+    account_name = BLOB_ACCOUNT_NAME
+    account_key = BLOB_ACCOUNT_KEY
+    if (not account_name or not account_key) and BLOB_CONNECTION_STRING:
+        # Parse AccountName / AccountKey out of the connection string.
+        for part in BLOB_CONNECTION_STRING.split(";"):
+            part = part.strip()
+            if part.lower().startswith("accountname="):
+                account_name = part.split("=", 1)[1]
+            elif part.lower().startswith("accountkey="):
+                account_key = part.split("=", 1)[1]
+    if not account_name or not account_key:
+        raise EnvironmentError(
+            "Azure Blob Storage credentials not found — set AZURE_BLOB_CONNECTION_STRING "
+            "(with AccountName/AccountKey) or AZURE_BLOB_ACCOUNT_NAME + AZURE_BLOB_ACCOUNT_KEY."
+        )
+    
+    safe_id = _safe_blob_name(resume_id)
+    blob_name = f"{safe_id}/recording_{recording_id}.webm"
+    
+    # Generate SAS token with write permissions (create, write, add blocks)
+    sas_token = generate_blob_sas(
+        account_name=account_name,
+        container_name=BLOB_CONTAINER_NAME,
+        blob_name=blob_name,
+        account_key=account_key,
+        permission=BlobSasPermissions(
+            create=True,
+            write=True,
+            add=True,
+            list=False,
+            read=False,
+            delete=False
+        ),
+        expiry=datetime.datetime.utcnow() + datetime.timedelta(minutes=expiry_minutes),
+        start=datetime.datetime.utcnow() - datetime.timedelta(minutes=5),  # Allow 5 min clock skew
+    )
+    
+    blob_url = f"https://{account_name}.blob.core.windows.net/{BLOB_CONTAINER_NAME}/{blob_name}"
+    
+    return {
+        "sas_token": sas_token,
+        "blob_url": blob_url,
+        "blob_name": blob_name,
+        "container_name": BLOB_CONTAINER_NAME,
+        "account_name": account_name,
+        "expiry_minutes": expiry_minutes
+    }
 
 
 def _get_blob_service_client():
@@ -216,17 +280,44 @@ def stage_recording_block(resume_id: str, recording_id: str, block_index: int,
 
 def commit_recording_blocks(resume_id: str, recording_id: str, block_count: int,
                             content_type: str = "video/webm") -> dict:
-    """Commit previously staged ordered blocks as a playable recording blob."""
+    """Commit previously staged ordered blocks as a playable recording blob.
+
+    Block IDs are discovered from the blob's staged block list rather than
+    regenerated. This matters because the browser stages blocks via SAS with
+    base64 wire IDs (`MDAwMDAwMDA=`); the SDK re-encodes whatever ID it is
+    given, so passing pre-encoded IDs here produced a *different* wire ID
+    (double-encoded) and Azure rejected the commit with InvalidBlobOrBlock.
+    Passing the raw IDs returned by get_block_list reproduces the exact IDs
+    the browser staged. Also clamps the count to what was actually staged,
+    so a trailing in-flight/failed block can no longer break the commit.
+    """
     if block_count < 1:
         raise ValueError("A recording must contain at least one uploaded block")
     client = _get_blob_service_client()
     _ensure_container(client, BLOB_CONTAINER_NAME)
     blob_name = f"{_safe_blob_name(resume_id)}/recording_{recording_id}.webm"
     blob_client = client.get_blob_client(container=BLOB_CONTAINER_NAME, blob=blob_name)
-    block_list = [BlobBlock(block_id=base64.b64encode(f"{index:08d}".encode()).decode())
-                  for index in range(block_count)]
+
+    # Discover the staged block IDs in the exact form the SDK expects.
+    try:
+        committed_blocks, uncommitted_blocks = blob_client.get_block_list("all")
+        staged_ids = {blk.id for blk in committed_blocks} | {blk.id for blk in uncommitted_blocks}
+        ordered_ids = sorted(staged_ids)
+    except Exception:
+        # Blob has no staged blocks yet — fall back to the generated form
+        # (used when the backend itself staged the blocks via stage_recording_block).
+        ordered_ids = [base64.b64encode(f"{i:08d}".encode()).decode() for i in range(block_count)]
+
+    count = min(block_count, len(ordered_ids))
+    if count < 1:
+        raise ValueError("No staged blocks found for this recording")
+    if count < block_count:
+        print(f"[BlobStorage] Commit clamped: requested {block_count} blocks, "
+              f"{count} actually staged — committing {count} (trailing blocks dropped)")
+
+    block_list = [BlobBlock(block_id=bid) for bid in ordered_ids[:count]]
     blob_client.commit_block_list(block_list, content_settings=_media_content_settings(content_type))
-    print(f"[BlobStorage] Recording committed ({block_count} blocks) -> {blob_client.url}")
+    print(f"[BlobStorage] Recording committed ({count} blocks) -> {blob_client.url}")
     return {"blob_name": blob_name, "blob_url": blob_client.url, "container": BLOB_CONTAINER_NAME}
 
 

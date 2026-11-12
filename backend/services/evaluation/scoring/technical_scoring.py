@@ -11,6 +11,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from config import openai_client, AZURE_OAI_DEPLOYMENT
+from services.cost_tracker import cost_context
 from services.evaluation.settings import TEMPERATURE, MAX_TOKENS
 from services.evaluation import prompts
 
@@ -26,7 +27,8 @@ def get_grouped_technical_skills(jd_metadata: Dict[str, Any], recruiter_comments
 
     prompt = prompts.grouped_technical_skills_prompt(jd_metadata, recruiter_comments)
     try:
-        response = openai_client.chat.completions.create(
+        with cost_context(purpose="technical_skill_grouping"):
+            response = openai_client.chat.completions.create(
             model=AZURE_OAI_DEPLOYMENT,
             messages=[
                 {"role": "system", "content": prompts.grouped_technical_skills_system()},
@@ -52,7 +54,8 @@ def evaluate_technical(interview_transcript: str, job_description: str, candidat
     )
 
     try:
-        response = openai_client.chat.completions.create(
+        with cost_context(purpose="technical_scoring"):
+            response = openai_client.chat.completions.create(
             model=AZURE_OAI_DEPLOYMENT,
             messages=[
                 {"role": "system", "content": prompts.technical_evaluation_system()},

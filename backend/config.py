@@ -34,6 +34,12 @@ openai_client = AzureOpenAI(
     timeout=20,
 )
 
+# Transparent cost-tracking proxy: captures token usage on every chat call
+# (see services/cost_tracker.py). All call sites keep importing openai_client
+# from here unchanged.
+from services.cost_tracker import CostTrackedOpenAI
+openai_client = CostTrackedOpenAI(openai_client)
+
 # ══════════════════════════════════════════════════════════════════════════════
 # FLASK
 # ══════════════════════════════════════════════════════════════════════════════

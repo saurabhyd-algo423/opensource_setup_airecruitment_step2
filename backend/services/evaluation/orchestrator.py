@@ -29,6 +29,7 @@ from services.evaluation.report.pdf_report import build_pdf, get_recommendation
 from services.evaluation.settings import PDF_OUTPUT_DIR, TEMPERATURE, MAX_TOKENS
 from services.evaluation import prompts
 from config import openai_client, AZURE_OAI_DEPLOYMENT
+from services.cost_tracker import cost_context
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,8 @@ def evaluate_candidate(resume_id: str, transcript_json_path: str) -> Tuple[bool,
 
         logger.info("Step 7/9 — generating hiring recommendation")
         try:
-            combined_response = openai_client.chat.completions.create(
+            with cost_context(purpose="hiring_recommendation", resume_id=resume_id):
+                combined_response = openai_client.chat.completions.create(
                 model=AZURE_OAI_DEPLOYMENT,
                 messages=[
                     {"role": "system", "content": prompts.hiring_recommendation_system()},

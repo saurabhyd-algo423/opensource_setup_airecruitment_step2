@@ -14,6 +14,7 @@ import datetime
 import traceback as _tb
 
 from config import openai_client, AZURE_OAI_DEPLOYMENT
+from services.cost_tracker import cost_context
 from services.interview_session.phases_config import PHASES
 from services.interview_session.phase_manager import _phase_ctx, _should_advance, _cover
 from services.interview_session.transcription import save_turn_async
@@ -49,8 +50,11 @@ def get_ai_response(state: dict, user_input: str = None) -> str:
     msgs = state["conversation"].copy()
     msgs.append({"role": "system", "content": _phase_ctx(state)})
 
-    r       = openai_client.chat.completions.create(
-        model=AZURE_OAI_DEPLOYMENT, max_tokens=150, temperature=0.7, messages=msgs)
+    with cost_context(purpose="question_generation",
+                      session_id=state.get("session_id"),
+                      resume_id=state.get("resume_id")):
+        r = openai_client.chat.completions.create(
+            model=AZURE_OAI_DEPLOYMENT, max_tokens=150, temperature=0.7, messages=msgs)
     ai_text = r.choices[0].message.content.strip()
 
     # Enforce single-question rule
@@ -116,10 +120,12 @@ def stream_gpt_sentences(msgs, state: dict, sid: str,
         yield f"data: {json.dumps({'type': 'sentence', 'text': extra_prefix})}\n\n"
 
     try:
-        stream = openai_client.chat.completions.create(
-            model=AZURE_OAI_DEPLOYMENT, max_tokens=150,
-            temperature=0.7, messages=msgs, stream=True,
-        )
+        with cost_context(purpose="question_generation", session_id=sid,
+                          resume_id=state.get("resume_id")):
+            stream = openai_client.chat.completions.create(
+                model=AZURE_OAI_DEPLOYMENT, max_tokens=150,
+                temperature=0.7, messages=msgs, stream=True,
+            )
         for chunk in stream:
             if not chunk.choices:
                 continue

@@ -8,6 +8,7 @@ import json
 import logging
 
 from config import openai_client, AZURE_OAI_DEPLOYMENT
+from services.cost_tracker import cost_context
 from services.evaluation.settings import TEMPERATURE, MAX_TOKENS
 from services.evaluation import prompts
 
@@ -17,7 +18,8 @@ logger = logging.getLogger(__name__)
 def evaluate_soft_skills(interview_transcript: str, candidate_name: str, quality_flag: str = "") -> list:
     prompt = prompts.soft_skills_evaluation_prompt(interview_transcript, candidate_name, quality_flag)
     try:
-        response = openai_client.chat.completions.create(
+        with cost_context(purpose="soft_skills_scoring"):
+            response = openai_client.chat.completions.create(
             model=AZURE_OAI_DEPLOYMENT,
             messages=[
                 {"role": "system", "content": prompts.soft_skills_evaluation_system()},

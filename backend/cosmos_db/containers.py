@@ -1,4 +1,6 @@
 """Startup-time database/container provisioning."""
+import os
+
 from .client import (
     _SDK, COSMOS_ENDPOINT, COSMOS_KEY, COSMOS_DATABASE,
     COSMOS_USERS_CONTAINER, COSMOS_RESUME_CONTAINER,
@@ -33,6 +35,13 @@ def initialize_cosmos_containers():
             except Exception as e:
                 print(f"[CosmosDB] Error ensuring container '{c}': {e}")
                 raise
+        # Cost events container — partitioned by session for per-session queries.
+        try:
+            cost_container = os.getenv("COSMOS_COST_CONTAINER", "llm_cost_events")
+            db.create_container_if_not_exists(id=cost_container, partition_key=PartitionKey(path="/session_id"))
+            print(f"[CosmosDB] Ensured container exists: '{cost_container}'")
+        except Exception as e:
+            print(f"[CosmosDB] Error ensuring cost container: {e}")
         return True
     except Exception as e:
         print(f"[CosmosDB] Failed to initialize database/containers: {e}")

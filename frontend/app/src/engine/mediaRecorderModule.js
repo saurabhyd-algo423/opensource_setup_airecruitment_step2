@@ -4,9 +4,12 @@
  * paths (tab hidden / hard close). Ported from interview.js's
  * `_buildRecordingStream()` / `startRecording()` / `_startBackgroundSaves()` /
  * `_emergencySaveSync()` / staged recording upload.
+ * 
+ * UPLOAD STRATEGY: Direct browser → Azure Blob Storage using SAS token.
+ * Backend only generates SAS token; all block uploads bypass the backend.
  */
 export function attachMediaRecorderModule(engine) {
-  const RECORDING_BLOCK_BYTES = 1024 * 1024;
+  const RECORDING_BLOCK_BYTES = 4 * 1024 * 1024; // 4MB blocks (Azure max block size 100MB, 4MB is safe)
   const MAX_CONCURRENT_RECORDING_UPLOADS = 4;
 
   function _buildRecordingStream() {
@@ -195,11 +198,17 @@ export function attachMediaRecorderModule(engine) {
       /* ── Chunk interval ──────────────────────────────────────────────
          100 ms chunks: small enough to avoid gap artefacts at seams,
          large enough not to overwhelm the ondataavailable handler.       */
-      engine.mediaRecorder.start(100);
+engine.mediaRecorder.start(100);
 
       engine.setSnapshot({ recBadgeVisible: true });
       console.log('[Recorder] Started —', chosen.mimeType || 'browser default',
         `| video: ${chosen.vbr / 1000}kbps | audio: ${chosen.abr / 1000}kbps`);
+
+      /* Get SAS token for direct upload */
+      /* Fetch SAS token for direct browser→blob uploads. The promise is
+         stored so queued block uploads can await it instead of polling. */
+      engine._sasInfo = null;
+      engine._sasTokenPromise = _fetchSasToken();
 
       /* Start periodic background saves now that recording is live */
       engine._startBackgroundSaves();
@@ -208,19 +217,28 @@ export function attachMediaRecorderModule(engine) {
     }
   }
 
-  /* ════════════════════════════════════════════════════════════════════
-     BACKGROUND SAVES
-     ════════════════════════════════════════════════════════════════════
-     Every 30 s once recording starts: POST /api/saveTranscription
-     (save_reason:"background"). Video is staged to Azure in small blocks
-     throughout the interview and committed on interview end or page exit.
-     ════════════════════════════════════════════════════════════════════ */
-  function _flushRecordingBlock() {
-    if (engine._recordingUploadError) {
-      engine._recordingPendingChunks = [];
-      engine._recordingPendingBytes = 0;
-      return engine._recordingUploadPromise = _waitForRecordingUploads();
+  async function _fetchSasToken() {
+    try {
+      const resp = await engine.api.getRecordingSasToken(engine.sessionId, engine._recordingUploadId);
+      if (!resp.ok) throw new Error(resp.error || 'Failed to get SAS token');
+      engine._sasInfo = resp;
+      console.log('[Recorder] SAS token acquired, blob:', resp.blob_name);
+      return resp;
+    } catch (err) {
+      console.error('[Recorder] Failed to get SAS token:', err);
+      engine._recordingUploadError = err;
+      throw err;
     }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════════════
+     BACKGROUND SAVES
+     ═══════════════════════════════════════════════════════════════════════════════
+     Every 30 s once recording starts: POST /api/saveTranscription
+     (save_reason:"background"). Video is staged to Azure in blocks
+     throughout the interview and committed on interview end or page exit.
+     ═══════════════════════════════════════════════════════════════════════════════ */
+  function _flushRecordingBlock() {
     if (!engine._recordingPendingChunks?.length) {
       return engine._recordingUploadPromise = _waitForRecordingUploads();
     }
@@ -258,22 +276,20 @@ export function attachMediaRecorderModule(engine) {
 
   function _pumpRecordingUploads() {
     while (
-      !engine._recordingUploadError
-      && engine._recordingUploadActiveCount < MAX_CONCURRENT_RECORDING_UPLOADS
+      engine._recordingUploadActiveCount < MAX_CONCURRENT_RECORDING_UPLOADS
       && engine._recordingUploadQueue.length
     ) {
       const item = engine._recordingUploadQueue.shift();
       engine._recordingUploadActiveCount++;
       _uploadRecordingBlock(item).catch(error => {
+        /* A permanently failed block is recorded but does NOT abort the rest
+           of the queue — later blocks keep uploading, and the commit uses the
+           contiguous uploaded count, so earlier video is preserved even if
+           one block in the middle fails. */
         engine._recordingUploadError = error;
-        console.error(`[Recorder] Block ${item.blockIndex} upload failed:`, error);
+        console.error(`[Recorder] Block ${item.blockIndex} upload failed (continuing with remaining blocks):`, error);
       }).finally(() => {
         engine._recordingUploadActiveCount--;
-        if (engine._recordingUploadError) {
-          engine._recordingUploadQueue.length = 0;
-          engine._recordingPendingChunks = [];
-          engine._recordingPendingBytes = 0;
-        }
         _pumpRecordingUploads();
         _settleRecordingUploadWaiters();
       });
@@ -282,24 +298,46 @@ export function attachMediaRecorderModule(engine) {
   }
 
   async function _uploadRecordingBlock({ block, blockIndex, blockSize }) {
-    const formData = new FormData();
-    formData.append('session_id', engine.sessionId);
-    formData.append('recording_id', engine._recordingUploadId);
-    formData.append('block_index', String(blockIndex));
-    formData.append('content_type', engine._recordingContentType || 'video/webm');
-    formData.append('chunk', block, `recording_${blockIndex}.webm`);
+    // Await the SAS token fetch (never races: the promise resolves or the
+    // fetch failure already set _recordingUploadError, which the pump honours).
+    if (!engine._sasInfo) {
+      if (engine._sasTokenPromise) {
+        await engine._sasTokenPromise;
+      }
+      if (!engine._sasInfo) {
+        throw new Error('SAS token not available');
+      }
+    }
+
+    const { sas_token, blob_url } = engine._sasInfo;
+    // Block ID must match backend commit format: base64 of 8-digit zero-padded index
+    const blockId = btoa(String(blockIndex).padStart(8, '0'));
+    // Put Block REST call: blob_url?comp=block&blockid=<base64_block_id>&<sas_token>
+    const putBlockUrl = `${blob_url}?comp=block&blockid=${encodeURIComponent(blockId)}&${sas_token}`;
 
     let lastError;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const response = await engine.api.uploadRecordingBlock(formData);
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        const response = await fetch(putBlockUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': engine._recordingContentType || 'video/webm',
+            'Content-Length': String(block.size),
+            'x-ms-version': '2023-11-03',
+          },
+          body: block,
+        });
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          throw new Error(`HTTP ${response.status}: ${errText}`);
+        }
+
         engine._recordingUploadedBlockIndices.add(blockIndex);
         while (engine._recordingUploadedBlockIndices.has(engine._recordingUploadedBlockCount)) {
           engine._recordingUploadedBlockCount++;
         }
-        console.log(`[Recorder] Staged block ${blockIndex + 1} (${(blockSize / 1024).toFixed(0)} KB)`);
+        console.log(`[Recorder] Staged block ${blockIndex + 1} (${(blockSize / 1024).toFixed(0)} KB) → direct`);
         return;
       } catch (error) {
         lastError = error;
@@ -394,7 +432,15 @@ export function attachMediaRecorderModule(engine) {
 
   async function completeRecordingUpload() {
     if (!engine.sessionId) throw new Error('Cannot commit recording without an interview session');
-    if (!engine._recordingNextBlockIndex) throw new Error('No recording blocks were staged');
+
+    // Settle any blocks still queued or in flight before asking the backend
+    // to commit — otherwise the commit may reference a block that never made
+    // it to Azure (InvalidBlobOrBlock).
+    await _flushRecordingBlock();
+    await engine._recordingUploadPromise;
+
+    const uploadedCount = engine._recordingUploadedBlockCount || 0;
+    if (!uploadedCount) throw new Error('No recording blocks were uploaded');
 
     let lastError;
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -402,12 +448,12 @@ export function attachMediaRecorderModule(engine) {
         const response = await engine.api.completeRecording({
           session_id: engine.sessionId,
           recording_id: engine._recordingUploadId,
-          block_count: engine._recordingNextBlockIndex,
+          block_count: uploadedCount,
           content_type: engine._recordingContentType || 'video/webm',
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-        console.log(`[Recorder] Recording uploaded ✓ → ${data.blob?.blob_url}`);
+        console.log(`[Recorder] Recording uploaded ✓ (${uploadedCount} blocks) → ${data.blob?.blob_url}`);
         return data.blob;
       } catch (error) {
         lastError = error;

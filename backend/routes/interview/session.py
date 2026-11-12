@@ -22,6 +22,7 @@ from services.blob_storage import (
     stage_recording_block,
     commit_recording_blocks,
     get_latest_transcription_blob,
+    get_recording_sas_token,
 )
 from services.interview_session import PHASES, auto_save_session
 from services.evaluation import evaluate_candidate
@@ -346,6 +347,41 @@ def api_complete_recording():
             if blob_info["blob_name"] not in blob_names:
                 blob_names.append(blob_info["blob_name"])
         return jsonify({"ok": True, "blob": blob_info})
+    except Exception as e:
+        _tb.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@interview_bp.route("/api/getRecordingSasToken", methods=["POST"])
+def api_get_recording_sas_token():
+    """
+    Generate a SAS token for direct browser upload to Azure Blob Storage.
+    
+    Body: { "session_id": "...", "recording_id": "YYYYMMDD_HHMMSS" }
+    Returns: { sas_token, blob_url, blob_name, container_name, account_name, expiry_minutes }
+    
+    The frontend can then upload blocks directly using the Azure Blob Storage REST API
+    or @azure/storage-blob browser SDK, bypassing the backend entirely.
+    """
+    data = request.get_json(silent=True) or {}
+    sid = (data.get("session_id") or "").strip()
+    recording_id = (data.get("recording_id") or "").strip()
+
+    with sessions_lock:
+        state = interview_sessions.get(sid)
+    if not state:
+        return jsonify({"error": "Session not found"}), 404
+    if not re.fullmatch(r"\d{8}_\d{6}", recording_id):
+        return jsonify({"error": "Invalid recording_id format (expected YYYYMMDD_HHMMSS)"}), 400
+    if not blob_storage_configured():
+        return jsonify({"error": "Azure Blob Storage is not configured"}), 503
+
+    try:
+        resume_id = state.get("resume_id", "unknown")
+        sas_info = get_recording_sas_token(resume_id, recording_id, expiry_minutes=120)
+        return jsonify({"ok": True, **sas_info})
+    except EnvironmentError as e:
+        return jsonify({"error": str(e)}), 500
     except Exception as e:
         _tb.print_exc()
         return jsonify({"error": str(e)}), 500

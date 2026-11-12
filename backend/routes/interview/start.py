@@ -144,6 +144,7 @@ def api_start_interview():
     )
     state["resume_id"] = resume_id
     state["jd_id"]     = cd.get("jd_id", cd["jd_data"]["id"])
+    state["session_id"] = sid   # used by cost_tracker attribution
     state["active_connection_id"] = connection_id
     state["consent"]   = {
         "agreed":    bool(consent_data.get("agreed", False)),
