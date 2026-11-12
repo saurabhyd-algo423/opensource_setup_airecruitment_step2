@@ -48,7 +48,7 @@ export default function ConsentModal({ snapshot, actions }) {
           <div className="item-body">
             <h4>Camera</h4>
             <p>
-              Your camera remains on for the full interview. The system verifies that your face is visible and that no other person appears in frame. Sustained periods of looking away or an undetected face are recorded; brief movements are not flagged.
+              Keep your camera on for the entire interview. The system checks that your face is visible and that no one else is in frame. Prolonged absence from the frame is logged. Brief movements are not.
             </p>
           </div>
         </div>
@@ -64,7 +64,7 @@ export default function ConsentModal({ snapshot, actions }) {
           <div className="item-body">
             <h4>Screen</h4>
             <p>
-              You are required to remain in fullscreen mode during the interview to maintain a consistent assessment environment. Switching tabs, minimizing the window, or exiting fullscreen is monitored for review. These signals are used to support interview quality and continuity and are not used to raise formal violations or automatically end the session.
+              Stay in fullscreen mode throughout the interview. Switching tabs, minimizing the window, or exiting fullscreen is logged for review.
             </p>
           </div>
         </div>
@@ -82,7 +82,7 @@ export default function ConsentModal({ snapshot, actions }) {
           <div className="item-body">
             <h4>Connection</h4>
             <p>
-              If your connection drops or the page refreshes, you may rejoin the interview as needed. Temporary interruptions are tracked to support continuity of the assessment and to help us resume the session without disruption. No automatic termination is triggered solely by reconnection activity.
+              If your connection drops or the page refreshes, you can rejoin the interview. Interruptions are logged so the session can resume smoothly. Reconnecting alone never ends the interview.
             </p>
           </div>
         </div>
@@ -98,14 +98,14 @@ export default function ConsentModal({ snapshot, actions }) {
           <div className="item-body">
             <h4>Recording &amp; data use</h4>
             <p>
-              Monitoring events, including timestamps, categories, and durations, are logged and reviewed by recruiters as part of your evaluation, in accordance with AlgoAnalytics's privacy policy.
+              Monitoring events (timestamps, categories, durations) are logged and reviewed by recruiters as part of your evaluation. Data is handled in line with AlgoAnalytics’ Privacy Policy.
             </p>
           </div>
         </div>
 
         {/* ── Recording note ───────────────────────────────────────── */}
         <div className="recording-note" role="note">
-          <strong>Note:</strong> Your video and audio will be recorded and stored as part of this interview.
+          <strong>Note:</strong> Your video and audio will be recorded and stored for this interview.
         </div>
 
         {/* ── Consent block ────────────────────────────────────────── */}
