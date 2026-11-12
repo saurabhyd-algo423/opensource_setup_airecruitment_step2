@@ -7,10 +7,30 @@ package instead of the legacy monolithic interview_session module.
 """
 from collections import OrderedDict
 import datetime
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 from services.interview_session import PHASES as PHASE_ORDER
+
+_INDIA_TIMEZONE = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+
+def _format_ist_timestamp(value: Any) -> str:
+    """Format a UTC timestamp as an IST clock time for report display."""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+
+    try:
+        if "T" in raw or " " in raw:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        else:
+            parsed = datetime.strptime(raw.split(".")[0], "%H:%M:%S")
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(_INDIA_TIMEZONE).strftime("%H:%M:%S")
+    except ValueError:
+        return raw
 
 
 def extract_interview_duration(transcript_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -85,7 +105,8 @@ def extract_qa_by_phase(transcript_data: Dict[str, Any]) -> Dict[str, list]:
                     answer = turns[i+1].get("text", "").strip()
                     i += 1
                 pairs.append({"question": turn.get("text","").strip(),
-                               "answer": answer, "timestamp": turn.get("timestamp","")})
+                               "answer": answer,
+                               "timestamp": _format_ist_timestamp(turn.get("timestamp", ""))})
             i += 1
         if pairs:
             qa_by_phase[phase] = pairs
@@ -428,18 +449,21 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
             span_str = f"{m}m {s}s" if m else f"{s}s"
             flag_text = f"{base_flag} (sustained {span_str})"
 
+            start_display = _format_ist_timestamp(start_ts)
+            end_display = _format_ist_timestamp(end_ts)
             if start_el and end_el and start_el != end_el:
-                ts_display = f"{start_ts} – {end_ts}<br/>({start_el} – {end_el})"
+                ts_display = f"{start_display} – {end_display}<br/>({start_el} – {end_el})"
             elif start_el:
-                ts_display = f"{start_ts} – {end_ts}<br/>({start_el})"
+                ts_display = f"{start_display} – {end_display}<br/>({start_el})"
             else:
-                ts_display = f"{start_ts} – {end_ts}"
+                ts_display = f"{start_display} – {end_display}"
 
             phase_text = f"{start_phase} → {end_phase}" if start_phase != end_phase and end_phase != "—" else start_phase
 
         else:
             flag_text = base_flag
-            ts_display = f"{start_ts} ({start_el})" if start_el else start_ts
+            start_display = _format_ist_timestamp(start_ts)
+            ts_display = f"{start_display} ({start_el})" if start_el else start_display
             phase_text = start_phase
 
         normalized.append({
@@ -485,7 +509,8 @@ def extract_integrity_events(transcript_data: Dict[str, Any]) -> List[Dict[str, 
             except Exception:
                 pass
 
-        ts_disp = f"{time_part} ({auto_elapsed_fmt})" if auto_elapsed_fmt else time_part
+        display_time = _format_ist_timestamp(auto_ts or time_part)
+        ts_disp = f"{display_time} ({auto_elapsed_fmt})" if auto_elapsed_fmt else display_time
         last_phase = normalized[-1]["phase"] if normalized else "Closing"
 
         normalized.append({

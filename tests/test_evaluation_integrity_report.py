@@ -81,16 +81,16 @@ def test_extract_integrity_events_narrative_order_and_elapsed_format():
     # Check narrative items in chronological order
     assert events[0]["category"] == "Camera"
     assert events[0]["flag"] == "No face detected"
-    assert events[0]["timestamp_display"] == "12:51:43 (01:43)"
+    assert events[0]["timestamp_display"] == "18:21:43 (01:43)"
     assert events[0]["phase"] == "Greeting"
 
     assert events[1]["category"] == "Camera"
     assert events[1]["flag"] == "Sustained gaze away"
-    assert events[1]["timestamp_display"] == "12:52:24 (02:24)"
+    assert events[1]["timestamp_display"] == "18:22:24 (02:24)"
 
     assert events[2]["category"] == "Tab"
     assert events[2]["flag"] == "Switched away"
-    assert events[2]["timestamp_display"] == "12:52:34 (02:34)"
+    assert events[2]["timestamp_display"] == "18:22:34 (02:34)"
 
     assert events[3]["category"] == "Fullscreen"
     assert events[3]["flag"] == "Exited fullscreen"
@@ -128,20 +128,20 @@ def test_club_consecutive_camera_flags_into_time_range():
     # Row 1: Clubbed camera flags from 11:15:16 to 11:18:17 (3m 1s)
     assert events[0]["category"] == "Camera"
     assert "No face detected (sustained 3m 1s)" in events[0]["flag"]
-    assert "11:15:16 – 11:18:17" in events[0]["timestamp_display"]
+    assert "16:45:16 – 16:48:17" in events[0]["timestamp_display"]
     assert "00:14 – 03:15" in events[0]["timestamp_display"]
     assert "Greeting → Role Confirmation" in events[0]["phase"]
 
     # Row 2: Page Refresh at 11:18:39
     assert events[1]["category"] == "Page Refresh"
     assert "Candidate reconnected (Session resumed after 40s)" in events[1]["flag"]
-    assert events[1]["timestamp_display"] == "11:18:39 (03:37)"
+    assert events[1]["timestamp_display"] == "16:48:39 (03:37)"
     assert events[1]["phase"] == "Role Confirmation"
 
     # Row 3: Clubbed camera flags after refresh from 11:18:48 to 11:19:18 (30s)
     assert events[2]["category"] == "Camera"
     assert "No face detected (sustained 30s)" in events[2]["flag"]
-    assert "11:18:48 – 11:19:18" in events[2]["timestamp_display"]
+    assert "16:48:48 – 16:49:18" in events[2]["timestamp_display"]
 
 
 def test_camera_interval_remains_one_report_row_across_other_events():
@@ -183,7 +183,7 @@ def test_camera_interval_remains_one_report_row_across_other_events():
     camera_events = [event for event in events if event["category"] == "Camera"]
     assert len(camera_events) == 1
     assert camera_events[0]["flag"] == "No face detected (sustained 5m 0s)"
-    assert camera_events[0]["timestamp_display"] == "11:15:16 – 11:20:16<br/>(00:14 – 05:14)"
+    assert camera_events[0]["timestamp_display"] == "16:45:16 – 16:50:16<br/>(00:14 – 05:14)"
     assert len(events) == 3
 
 
@@ -224,7 +224,7 @@ def test_auto_end_reconnect_cap_exceeded_at_end_of_table():
     assert auto_end_ev["category"] == "Interview Closed"
     assert "Candidate reconnected more times than allowed; session was closed and cannot be rejoined" in auto_end_ev["flag"]
     assert auto_end_ev["timestamp"] == "13:04:30"
-    assert "13:04:30" in auto_end_ev["timestamp_display"]
+    assert "18:34:30" in auto_end_ev["timestamp_display"]
 
 
 def test_auto_end_grace_expired_at_end_of_table():

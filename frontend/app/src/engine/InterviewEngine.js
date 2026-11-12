@@ -63,7 +63,6 @@ export class InterviewEngine {
       lockdownToastVisible: false, lockdownToastTitle: '', lockdownToastBody: '',
       conflictModalVisible: false, conflictModalMessage: '',
       reconnectToastVisible: false, reconnectToastMessage: '',
-      recordingUploadError: '',
       consentModalVisible: false, pendingResumeId: '',
     };
 
@@ -751,9 +750,6 @@ export class InterviewEngine {
       console.log('[Finish] Recording stopped and staged blocks flushed');
     } catch (e) {
       console.error('[Finish] Recording stop or block upload failed:', e);
-      this.setSnapshot({
-        recordingUploadError: 'The video recording could not be fully uploaded. Please contact the interview team.',
-      });
     }
     if (this.canvasDrawLoop) { cancelAnimationFrame(this.canvasDrawLoop); this.canvasDrawLoop = null; }
     this.setSnapshot({ recBadgeVisible: false });
@@ -805,9 +801,6 @@ export class InterviewEngine {
           await this.completeRecordingUpload();
         } catch (err) {
           console.error('[Finish] Recording commit failed:', err);
-          this.setSnapshot({
-            recordingUploadError: 'The video recording could not be fully uploaded. Please contact the interview team.',
-          });
         }
       }
 

@@ -45,7 +45,7 @@ def test_duration_unavailable():
 
 def test_extract_qa_by_phase_pairs():
     data = _transcript([
-        {"speaker": "AI", "phase": "GREETING", "text": "Introduce yourself?"},
+        {"speaker": "AI", "phase": "GREETING", "text": "Introduce yourself?", "timestamp": "16:05:53"},
         {"speaker": "CANDIDATE", "phase": "GREETING", "text": "I am Sam"},
         {"speaker": "AI", "phase": "GREETING", "text": "Great, next Q?"},
     ])
@@ -54,6 +54,7 @@ def test_extract_qa_by_phase_pairs():
     pairs = grouped["GREETING"]
     assert pairs[0]["question"] == "Introduce yourself?"
     assert pairs[0]["answer"] == "I am Sam"
+    assert pairs[0]["timestamp"] == "21:35:53"
     # AI turn with no candidate reply → answer None
     assert pairs[1]["answer"] is None
 

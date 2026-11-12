@@ -6,7 +6,8 @@
  * `_emergencySaveSync()` / staged recording upload.
  */
 export function attachMediaRecorderModule(engine) {
-  const RECORDING_BLOCK_BYTES = 512 * 1024;
+  const RECORDING_BLOCK_BYTES = 1024 * 1024;
+  const MAX_CONCURRENT_RECORDING_UPLOADS = 4;
 
   function _buildRecordingStream() {
     /*
@@ -149,11 +150,11 @@ export function attachMediaRecorderModule(engine) {
          Priority: vp9 (better quality) → vp8 (wider support) → default.
          We explicitly set BOTH video AND audio bitrates.
          audioBitsPerSecond:128000  → 128 kbps Opus — clear speech + AI voice
-         videoBitsPerSecond:5000000 → 5 Mbps VP8/VP9 — eliminates pixel breakup    */
+         videoBitsPerSecond:2000000 → 2 Mbps — reduces upload size for long interviews */
       const codecPrefs = [
-        { mimeType: 'video/webm;codecs=vp9,opus', vbr: 5_000_000, abr: 128_000 },
-        { mimeType: 'video/webm;codecs=vp8,opus', vbr: 5_000_000, abr: 128_000 },
-        { mimeType: 'video/webm', vbr: 4_000_000, abr: 128_000 },
+        { mimeType: 'video/webm;codecs=vp9,opus', vbr: 2_000_000, abr: 128_000 },
+        { mimeType: 'video/webm;codecs=vp8,opus', vbr: 2_000_000, abr: 128_000 },
+        { mimeType: 'video/webm', vbr: 2_000_000, abr: 128_000 },
       ];
       const chosen = codecPrefs.find(p => MediaRecorder.isTypeSupported(p.mimeType))
         || { mimeType: '', vbr: 4_000_000, abr: 128_000 };
@@ -174,12 +175,16 @@ export function attachMediaRecorderModule(engine) {
       engine._recordingPendingBytes = 0;
       engine._recordingNextBlockIndex = 0;
       engine._recordingUploadedBlockCount = 0;
+      engine._recordingUploadedBlockIndices = new Set();
+      engine._recordingUploadQueue = [];
+      engine._recordingUploadActiveCount = 0;
+      engine._recordingUploadWaiters = [];
       engine._recordingUploadPromise = Promise.resolve();
       engine._recordingUploadError = null;
       engine._recordingContentType = 'video/webm';
 
       engine.mediaRecorder.ondataavailable = event => {
-        if (!event.data.size) return;
+        if (!event.data.size || engine._recordingUploadError) return;
         engine._recordingPendingChunks.push(event.data);
         engine._recordingPendingBytes += event.data.size;
         if (engine._recordingPendingBytes >= RECORDING_BLOCK_BYTES) {
@@ -211,44 +216,99 @@ export function attachMediaRecorderModule(engine) {
      throughout the interview and committed on interview end or page exit.
      ════════════════════════════════════════════════════════════════════ */
   function _flushRecordingBlock() {
-    if (!engine._recordingPendingChunks?.length) return engine._recordingUploadPromise;
+    if (engine._recordingUploadError) {
+      engine._recordingPendingChunks = [];
+      engine._recordingPendingBytes = 0;
+      return engine._recordingUploadPromise = _waitForRecordingUploads();
+    }
+    if (!engine._recordingPendingChunks?.length) {
+      return engine._recordingUploadPromise = _waitForRecordingUploads();
+    }
 
     const parts = engine._recordingPendingChunks;
-    const blockSize = engine._recordingPendingBytes;
     engine._recordingPendingChunks = [];
     engine._recordingPendingBytes = 0;
-    const blockIndex = engine._recordingNextBlockIndex++;
-    const block = new Blob(parts, { type: engine._recordingContentType || 'video/webm' });
+    const combined = new Blob(parts, { type: engine._recordingContentType || 'video/webm' });
+    for (let offset = 0; offset < combined.size; offset += RECORDING_BLOCK_BYTES) {
+      const blockIndex = engine._recordingNextBlockIndex++;
+      const block = combined.slice(offset, offset + RECORDING_BLOCK_BYTES, engine._recordingContentType || 'video/webm');
+      engine._recordingUploadQueue.push({
+        block,
+        blockIndex,
+        blockSize: Math.min(RECORDING_BLOCK_BYTES, combined.size - offset),
+      });
+    }
 
-    engine._recordingUploadPromise = engine._recordingUploadPromise.then(async () => {
-      if (engine._recordingUploadError) return;
-
-      const formData = new FormData();
-      formData.append('session_id', engine.sessionId);
-      formData.append('recording_id', engine._recordingUploadId);
-      formData.append('block_index', String(blockIndex));
-      formData.append('content_type', engine._recordingContentType || 'video/webm');
-      formData.append('chunk', block, `recording_${blockIndex}.webm`);
-
-      let lastError;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          const response = await engine.api.uploadRecordingBlock(formData);
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-          engine._recordingUploadedBlockCount = blockIndex + 1;
-          console.log(`[Recorder] Staged block ${blockIndex + 1} (${(blockSize / 1024).toFixed(0)} KB)`);
-          return;
-        } catch (error) {
-          lastError = error;
-          if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 500));
-        }
-      }
-
-      engine._recordingUploadError = lastError;
-      console.error(`[Recorder] Block ${blockIndex} upload failed:`, lastError);
-    });
+    _pumpRecordingUploads();
+    engine._recordingUploadPromise = _waitForRecordingUploads();
     return engine._recordingUploadPromise;
+  }
+
+  function _waitForRecordingUploads() {
+    if (!engine._recordingUploadActiveCount && !engine._recordingUploadQueue.length) {
+      return Promise.resolve();
+    }
+    return new Promise(resolve => engine._recordingUploadWaiters.push(resolve));
+  }
+
+  function _settleRecordingUploadWaiters() {
+    if (engine._recordingUploadActiveCount || engine._recordingUploadQueue.length) return;
+    for (const resolve of engine._recordingUploadWaiters.splice(0)) resolve();
+  }
+
+  function _pumpRecordingUploads() {
+    while (
+      !engine._recordingUploadError
+      && engine._recordingUploadActiveCount < MAX_CONCURRENT_RECORDING_UPLOADS
+      && engine._recordingUploadQueue.length
+    ) {
+      const item = engine._recordingUploadQueue.shift();
+      engine._recordingUploadActiveCount++;
+      _uploadRecordingBlock(item).catch(error => {
+        engine._recordingUploadError = error;
+        console.error(`[Recorder] Block ${item.blockIndex} upload failed:`, error);
+      }).finally(() => {
+        engine._recordingUploadActiveCount--;
+        if (engine._recordingUploadError) {
+          engine._recordingUploadQueue.length = 0;
+          engine._recordingPendingChunks = [];
+          engine._recordingPendingBytes = 0;
+        }
+        _pumpRecordingUploads();
+        _settleRecordingUploadWaiters();
+      });
+    }
+    _settleRecordingUploadWaiters();
+  }
+
+  async function _uploadRecordingBlock({ block, blockIndex, blockSize }) {
+    const formData = new FormData();
+    formData.append('session_id', engine.sessionId);
+    formData.append('recording_id', engine._recordingUploadId);
+    formData.append('block_index', String(blockIndex));
+    formData.append('content_type', engine._recordingContentType || 'video/webm');
+    formData.append('chunk', block, `recording_${blockIndex}.webm`);
+
+    let lastError;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await engine.api.uploadRecordingBlock(formData);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        engine._recordingUploadedBlockIndices.add(blockIndex);
+        while (engine._recordingUploadedBlockIndices.has(engine._recordingUploadedBlockCount)) {
+          engine._recordingUploadedBlockCount++;
+        }
+        console.log(`[Recorder] Staged block ${blockIndex + 1} (${(blockSize / 1024).toFixed(0)} KB)`);
+        return;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 500));
+      }
+    }
+
+    engine._recordingUploadError = lastError;
+    console.error(`[Recorder] Block ${blockIndex} upload failed:`, lastError);
   }
 
   function _startBackgroundSaves() {
@@ -312,13 +372,11 @@ export function attachMediaRecorderModule(engine) {
     engine.setSnapshot({ recBadgeVisible: false });
 
     if (engine.mediaRecorder?.state === 'recording') {
-      await new Promise((resolve, reject) => {
+      await new Promise(resolve => {
         engine.mediaRecorder.addEventListener('stop', resolve, { once: true });
-        engine.mediaRecorder.addEventListener(
-          'error',
-          event => reject(event.error),
-          { once: true },
-        );
+        engine.mediaRecorder.addEventListener('error', event => {
+          console.warn('[Recorder] MediaRecorder error while stopping; waiting for final data:', event.error);
+        }, { once: true });
         engine.mediaRecorder.stop();
       });
     }
@@ -336,19 +394,28 @@ export function attachMediaRecorderModule(engine) {
 
   async function completeRecordingUpload() {
     if (!engine.sessionId) throw new Error('Cannot commit recording without an interview session');
-    if (!engine._recordingUploadedBlockCount) throw new Error('No recording blocks were staged');
-    if (engine._recordingUploadError) throw engine._recordingUploadError;
+    if (!engine._recordingNextBlockIndex) throw new Error('No recording blocks were staged');
 
-    const response = await engine.api.completeRecording({
-      session_id: engine.sessionId,
-      recording_id: engine._recordingUploadId,
-      block_count: engine._recordingUploadedBlockCount,
-      content_type: engine._recordingContentType || 'video/webm',
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    console.log(`[Recorder] Recording uploaded ✓ → ${data.blob?.blob_url}`);
-    return data.blob;
+    let lastError;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await engine.api.completeRecording({
+          session_id: engine.sessionId,
+          recording_id: engine._recordingUploadId,
+          block_count: engine._recordingNextBlockIndex,
+          content_type: engine._recordingContentType || 'video/webm',
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        console.log(`[Recorder] Recording uploaded ✓ → ${data.blob?.blob_url}`);
+        return data.blob;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+      }
+    }
+
+    throw lastError;
   }
 
   return {
