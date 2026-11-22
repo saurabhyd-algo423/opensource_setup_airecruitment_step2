@@ -5,6 +5,7 @@
 |---|---|
 | `main` | V1 production code |
 | `production-code-v2` | V2 production code (React frontend + anti-cheating). Live on Azure. Was `new-backend-frontend` |
+| `feature/v2-1-improvements` | V2.1 improvements on top of `production-code-v2`: Avatar removed and replaced with Bot-based UI & audio-only TTS, staged & SAS direct video uploads, live LLM cost tracking, non-terminal proctoring, IST timestamps. |
 | `anti-cheating-features` | Anti-cheating work. Same code as V2 |
 | `react-frontend-v1` | V1 frontend converted to React. Uses the original (not refactored) backend. Was `arti-dev` |
 | `refactored-code-v1` | Refactored V1 code (backend and the rest). No React frontend. Was `rakhi-dev` |

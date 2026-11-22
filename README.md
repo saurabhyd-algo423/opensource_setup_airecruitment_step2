@@ -1,28 +1,56 @@
-### Branch: production-code-v2. V2 production code (React frontend + anti-cheating). Deployed on Azure. See BRANCHES.md.
+### Branch: `feature/v2-1-improvements` (based on `production-code-v2`). See [BRANCHES.md](file:///d:/AI_Recruiter_Assistant/algo-ai-interviewer-step2-custom-UI/BRANCHES.md).
 # Algo AI-Based Recruiting — Step 2 (Custom UI)
 
-An AI-driven interview platform: a candidate talks to a live, AI-generated
-avatar over WebRTC, the interview is scored automatically once it ends, and
-HR gets a PDF report plus a notification. Backend is Flask; the frontend is
-a modern React + Vite application (with real-time anti-cheating and integrity monitoring).
+An AI-driven interview platform: a candidate is interviewed by an interactive **AI Bot** (static bot image + live chat transcript — **no video avatar**) powered by Azure Text-to-Speech (audio-only) and Azure OpenAI, with real-time speech recognition, candidate video proctoring, automated scoring, and instant PDF report generation for HR. The backend is Flask; the frontend is a modern React + Vite application featuring a responsive bot UI, Web Audio API synthesis, and comprehensive anti-cheating & integrity monitoring.
+
+> [!IMPORTANT]
+> **Key Changes in this Branch (`feature/v2-1-improvements` vs `production-code-v2`):**
+> - **🤖 Avatar Removed → Static Bot Image UI**: The live Azure WebRTC talking video avatar (`AvatarPanel.jsx`, `avatarSession.js`) has been **completely removed**. In its place is a new **BotPanel** (`BotPanel.jsx`) that displays a static AI interviewer image (`bot.jpg`) with animated pulse rings, mic-level waveforms, and dynamic state badges (Speaking, Listening, Thinking, Ready). The candidate no longer sees a rendered video avatar — instead they see a clean, chatbot-style interface with the bot image and a live scrolling transcript.
+> - **🔊 Audio-Only Azure TTS (No WebRTC)**: Speech synthesis is now handled by a lightweight Web Audio API player (`ttsPlayer.js`) that streams Azure TTS audio directly — **no WebRTC video connection, no ICE relay setup, no avatar rendering**. This dramatically reduces bandwidth usage and eliminates avatar connection drops.
+> - **💬 Integrated Live Subtitles**: Real-time spoken transcript of both the AI questions and candidate responses is rendered directly inside the BotPanel, replacing the separate subtitle overlay.
+> - **📦 Staged & Direct SAS Video Uploads**: Video recordings support staged 1 MB block uploads (`/api/uploadRecordingBlock`, `/api/completeRecording`) and direct browser-to-blob SAS uploads (`/api/getRecordingSasToken`), preventing memory spikes and timeouts.
+> - **💰 Live LLM Cost Tracking**: In-memory and Cosmos-persisted token usage and USD cost monitoring per candidate session via `/api/costDashboard`.
+> - **🛡️ Proctoring & UX Refinements**: Continuous camera integrity alerts are grouped to prevent duplicate penalties; proctoring interruptions are non-terminal; enhanced consent modal and IST timezone alignment.
+>
+> **Files Removed**: `AvatarPanel.jsx`, `avatarSession.js`, `LockOverlay.jsx`
+> **Files Added**: `BotPanel.jsx`, `BotPanel.css`, `bot.jpg`, `ttsPlayer.js`, `cost_tracker.py`, `cost.py`, `docker-compose.yml`, `dockerhub.yml`
+
+---
 
 ## Overview
 
-- A talking avatar (Azure TTS Avatar) asks the candidate questions and reacts
-  in real time via WebRTC.
-- Azure Speech handles speech-to-text for the candidate's spoken answers.
-- Azure OpenAI drives the conversation (what to ask next, when to nudge a
-  silent candidate, when to interrupt) and, after the interview ends, scores
-  the transcript and writes the hiring recommendation.
-- Cosmos DB stores resumes, job descriptions, and evaluation results.
-- Azure Blob Storage stores the interview transcript, the candidate's
-  recording, and the generated PDF report.
-- Once evaluation finishes, HR is notified by email and an in-app
-  notification.
+- **Interactive AI Bot Interviewer (`BotPanel`)**: A bot-based visual interface featuring real-time audio waveforms, mic level meters, and state badges guides the candidate through the interview.
+- **Audio-Only Azure TTS**: Azure Speech Text-to-Speech synthesizes interviewer questions with low latency via the Web Audio API, replacing the bandwidth-heavy WebRTC video avatar.
+- **Azure Speech STT**: Speech-to-text transcribes the candidate's spoken answers in real time.
+- **Azure OpenAI**: Drives the conversational flow (contextual questions, silence nudges, candidate turns), and subsequently evaluates the full transcript against the job description to generate scores and hiring recommendations.
+- **Live LLM Cost Tracking**: A cost-tracking proxy tracks token usage and calculates estimated USD costs across prompt and completion tokens.
+- **Cosmos DB**: Stores candidate resumes, job descriptions (JDs), and structured post-interview evaluations.
+- **Azure Blob Storage**: Stores interview transcripts, candidate video recordings (via staged block and direct SAS uploads), and generated evaluation PDF reports.
+- **Anti-Cheating & Integrity Monitoring**: Real-time face detection, gaze tracking, multiple-person detection, fullscreen lockdown, tab switch detection, and connection health monitoring.
+- **Automated Reporting & Notifications**: Once evaluation completes, a detailed ReportLab PDF report is generated and uploaded, and HR is notified via email and in-app alerts.
 
-For the full request/response flow and which file does what at each step,
-see the diagrams in [`docs/KT/`](docs/KT/) — in particular
-`Application_Flow_Interactive.html` and `Code_Files_By_Step.html`.
+For the full request/response flow and architecture diagrams, see [`docs/KT/`](docs/KT/).
+
+---
+
+## Branch Changes & Comparison: V2.1 Improvements
+
+Below is an overview of why and how this branch differs from the base branch (`production-code-v2`):
+
+| Feature / Area | Base Branch (`production-code-v2`) | Current Branch (`feature/v2-1-improvements`) |
+|---|---|---|
+| **Interviewer UI** | WebRTC Talking Avatar (`AvatarPanel.jsx`) — a live AI-rendered video face | **Static bot image (`bot.jpg`) + BotPanel (`BotPanel.jsx`)** — clean chatbot-style UI with pulse rings, audio-reactive waveforms, and state badges. No video avatar rendering. |
+| **Speech Playback** | Avatar WebRTC video/audio stream (requires ICE relay, high bandwidth) | **Audio-only Azure TTS (`ttsPlayer.js`)** via Web Audio API with FIFO queue and pre-synthesis. Zero WebRTC overhead. |
+| **Live Subtitles** | Separate subtitle overlay elements | **Unified live transcript** for both AI and candidate embedded directly in the BotPanel chat window. |
+| **Video Uploads** | Single monolithic blob upload at session end | **Staged 1 MB block uploads** (`/api/uploadRecordingBlock`) and **direct blob SAS upload** (`/api/getRecordingSasToken`). |
+| **LLM Cost Monitoring** | Untracked / unmonitored | **Live cost & token tracking** (`CostTrackedOpenAI`) exposed via `/api/costDashboard`. |
+| **Proctoring Warnings** | Disruptive alerts / strict interruptions | **Non-terminal proctoring alerts** and grouped continuous camera flags. |
+| **Timezone** | Mixed / UTC timestamps | **Indian Standard Time (IST)** across transcripts, logs, and evaluation reports. |
+| **Docker & CI/CD** | Standard Dockerfile | Added `docker-compose.yml` and GitHub Actions Docker Hub workflow. |
+| **Deleted Files** | — | `AvatarPanel.jsx`, `avatarSession.js`, `LockOverlay.jsx` |
+| **New Files** | — | `BotPanel.jsx`, `BotPanel.css`, `bot.jpg`, `ttsPlayer.js`, `cost_tracker.py`, `cost.py`, `docker-compose.yml`, `dockerhub.yml` |
+
+---
 
 ## Project Structure
 
@@ -30,7 +58,7 @@ see the diagrams in [`docs/KT/`](docs/KT/) — in particular
 algo-ai-interviewer-step2-custom-UI/
 ├── backend/                              # Flask Backend Application
 │   ├── app.py                            # App factory, SocketIO setup, and entry point
-│   ├── config.py                         # Environment variables and session configuration
+│   ├── config.py                         # Environment variables, cost proxy, and session config
 │   ├── cosmos_db/                        # Azure Cosmos DB repositories and clients
 │   │   ├── client.py                     # Lazy CosmosClient with retry and REST fallback
 │   │   ├── combined.py                   # Combined resume + JD fetching logic
@@ -40,13 +68,14 @@ algo-ai-interviewer-step2-custom-UI/
 │   │   ├── resumes.py                    # Repository for candidate resumes
 │   │   └── users.py                      # Repository for user records
 │   ├── routes/                           # Flask HTTP & WebSocket Blueprints
-│   │   ├── avatar.py                     # Avatar tokens, client registration, config
+│   │   ├── cost.py                       # Live LLM cost dashboard endpoint (/api/costDashboard)
+│   │   ├── avatar.py                     # Legacy avatar endpoints (retained for compatibility)
 │   │   ├── debug.py                      # Liveness checks and debug data endpoints
 │   │   └── interview/                    # Live interview session routes
 │   │       ├── integrity.py              # Camera, tab-switching, and integrity violations
-│   │       ├── interrupt.py              # Avatar speech interruption endpoints
+│   │       ├── interrupt.py              # Candidate speech interruption endpoints
 │   │       ├── nudge.py                  # Candidate nudge, pause, and VAD analysis
-│   │       ├── session.py                # Status polling, audio recording & transcript upload
+│   │       ├── session.py                # Session polling, staged/SAS recording, transcript upload
 │   │       ├── start.py                  # Session initialization & greeting generation
 │   │       └── turn.py                   # Candidate response handling (SSE stream)
 │   └── services/                         # Core Domain & Integration Services
@@ -55,6 +84,7 @@ algo-ai-interviewer-step2-custom-UI/
 │       │   ├── reconnect_manager.py      # Session disconnection and resume recovery
 │       │   ├── tab_switch_manager.py     # Tab switch & fullscreen breach tracker
 │       │   └── violation_manager.py      # Aggregated violation logging and policy
+│       ├── cost_tracker.py               # Live token usage and USD cost tracking proxy
 │       ├── evaluation/                   # Post-interview AI scoring & report generation
 │       │   ├── orchestrator.py           # Evaluation pipeline coordinator
 │       │   ├── prompts.py                # Prompts for LLM scoring
@@ -73,36 +103,53 @@ algo-ai-interviewer-step2-custom-UI/
 │       │   ├── session_factory.py        # In-memory session state initialization
 │       │   ├── speech_analysis.py        # Semantic VAD and interrupt detection
 │       │   └── transcription.py          # Real-time turn persistence & autosave
-│       ├── blob_storage.py               # Azure Blob Storage (recordings, transcripts, PDFs)
+│       ├── blob_storage.py               # Azure Blob Storage (staged blocks, SAS tokens, PDFs)
 │       ├── email_service.py              # HR notification emails via SMTP
 │       ├── notification_service.py       # In-app notifications in Cosmos DB
-│       ├── speech_service.py             # Azure Speech STT/TTS & WebRTC ICE tokens
+│       ├── speech_service.py             # Azure Speech STT/TTS & ICE tokens
 │       └── vad_service.py                # Silero Voice Activity Detection over Socket.IO
 │
-├── frontend/                             # Frontend Applications
+├── frontend/                             # Frontend Application
 │   └── app/                              # React + Vite Application
 │       ├── public/                       # Static assets served as-is
 │       │   ├── mediapipe/                # MediaPipe vision WASM bundles
 │       │   ├── models/                   # Face landmark detector model (.task)
 │       │   └── vad-processor.js          # AudioWorklet processor for VAD
 │       ├── src/                          # Application source code
+│       │   ├── assets/                   # Static images & graphics
+│       │   │   └── bot.jpg               # AI Interviewer bot avatar visual
 │       │   ├── api/                      # Backend API client integration
+│       │   │   └── interviewApi.js       # Endpoints client (session, staged blocks, SAS, VAD)
 │       │   ├── components/               # Modular UI Components
-│       │   │   ├── AvatarPanel.jsx       # Azure talking avatar WebRTC display
+│       │   │   ├── BotPanel.jsx          # AI Bot visual, pulse rings, waveform, status badges
+│       │   │   ├── BotPanel.css          # Styling & animations for BotPanel
 │       │   │   ├── CameraPreview.jsx     # Candidate camera feed & proctoring canvas
+│       │   │   ├── CandidatePipVideo.jsx # Candidate picture-in-picture video component
 │       │   │   ├── CandidateIdForm.jsx   # Candidate login and session start form
-│       │   │   ├── IntegrityWarningBanner.jsx # Real-time violation warnings
+│       │   │   ├── ConsentModal.jsx      # Permissions, lockdown policy, and consent prompt
+│       │   │   ├── EndInterviewButton.jsx# Manual interview termination control
+│       │   │   ├── IntegrityWarningBanner.jsx # Non-terminal violation warning banner
+│       │   │   ├── InterviewEndedScreen.jsx  # Completion confirmation screen
 │       │   │   ├── PhaseProgressBar.jsx  # Visual progress across interview phases
-│       │   │   └── SetupScreen.jsx       # Camera/mic permissions & pre-flight check
-│       │   ├── engine/                   # Pure JS logic engines & state controllers
+│       │   │   ├── ReconnectToast.jsx    # Network reconnect notification toast
+│       │   │   ├── RecordingBadge.jsx    # Live recording indicator
+│       │   │   ├── SetupScreen.jsx       # Camera/mic permissions & pre-flight check
+│       │   │   ├── SubtitleDisplay.jsx   # Live speaker transcription subtitle component
+│       │   │   ├── Timer.jsx             # Interview elapsed time counter
+│       │   │   ├── TopBar.jsx            # Header bar with session phase and status
+│       │   │   └── WarnToast.jsx         # Proctoring warning toast
+│       │   ├── engine/                   # Logic engines & state controllers
 │       │   │   ├── audioPipeline.js      # Microphone capture & VAD processing
-│       │   │   ├── avatarSession.js      # Azure WebRTC avatar connection manager
-│       │   │   ├── integrityMonitor.js   # MediaPipe face tracking & multiple faces
-│       │   │   ├── InterviewEngine.js    # Master interview state coordinator
-│       │   │   ├── mediaRecorderModule.js# Audio/video recording & upload
+│       │   │   ├── constants.js          # Client timing and threshold constants
+│       │   │   ├── deviceChecker.js      # Camera & microphone hardware detection
+│       │   │   ├── integrityMonitor.js   # MediaPipe face tracking & proctoring checks
+│       │   │   ├── InterviewEngine.js    # Master interview coordinator & state machine
+│       │   │   ├── mediaRecorderModule.js# Video recording, block staging, and direct SAS upload
+│       │   │   ├── silenceWatch.js       # Silence detection & nudge trigger
 │       │   │   ├── sseStream.js          # Server-Sent Events response consumer
 │       │   │   ├── sttRecognizer.js      # Azure Speech SDK live STT recognizer
-│       │   │   └── tabLockdown.js        # Fullscreen enforcement & blur detection
+│       │   │   ├── tabLockdown.js        # Fullscreen enforcement & blur detection
+│       │   │   └── ttsPlayer.js          # Web Audio API audio-only Azure TTS player
 │       │   ├── hooks/                    # Custom React hooks (useInterviewEngine)
 │       │   ├── App.jsx                   # Main layout and screen router
 │       │   ├── interview.css             # Comprehensive design system & styles
@@ -125,38 +172,43 @@ algo-ai-interviewer-step2-custom-UI/
 ├── docs/                                 # Knowledge Transfer & Architecture
 │   └── KT/                               # Flow diagrams, refactoring guides, audits
 │
+├── .github/workflows/dockerhub.yml       # Docker Hub automated build & push workflow
+├── docker-compose.yml                    # Docker Compose orchestration configuration
 ├── .env.example                          # Environment variables template
 ├── Dockerfile                            # Production container definition
 ├── pyproject.toml                        # Ruff and pytest configuration
 ├── requirements.txt                      # Python dependencies
+├── BRANCHES.md                           # Branch guide and reference
 └── README.md                             # Project documentation
 ```
 
+---
+
 ## Prerequisites
 
-- Python 3.10+ (the Docker image uses 3.10-slim; anything 3.10–3.13 works locally)
+- Python 3.10+ (Docker uses 3.10-slim; 3.10–3.13 works locally)
 - Node.js 18+ and npm
 - pip
 - An Azure subscription with:
-  - **Azure Cognitive Services Speech** (for STT/TTS and the talking avatar)
-  - **Azure OpenAI** (a chat-completions deployment)
+  - **Azure Cognitive Services Speech** (for candidate STT and audio-only TTS)
+  - **Azure OpenAI** (a chat-completions deployment, e.g. `gpt-4o` or `gpt-4o-mini`)
   - **Azure Cosmos DB** (SQL API)
-  - **Azure Blob Storage**
+  - **Azure Blob Storage** (for interview transcripts, recordings, and PDF reports)
 - (Optional) a Gmail account for HR notification emails
+
+---
 
 ## Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` (never committed) and fill in
-real values. Nothing has a working default for the Azure services — the app
-will fail fast or run in a degraded mode without them.
+Copy `backend/.env.example` to `backend/.env` (never committed) and fill in real values. The application requires these Azure credentials to operate:
 
 | Variable | Required | Default | Used for |
 |---|---|---|---|
-| `SPEECH_KEY` | Yes | — | Azure Speech STT/TTS + avatar |
+| `SPEECH_KEY` | Yes | — | Azure Speech STT and audio TTS |
 | `SPEECH_REGION` | No | `eastus` | Azure Speech region |
-| `AVATAR_CHARACTER` | No | — | Avatar character name |
-| `AVATAR_STYLE` | No | — | Avatar style |
-| `TTS_VOICE` | No | — | Text-to-speech voice |
+| `TTS_VOICE` | No | `en-US-JennyMultilingualNeural` | Text-to-speech voice for the AI bot |
+| `AVATAR_CHARACTER` | No | — | *(Deprecated/Optional)* Legacy avatar character name |
+| `AVATAR_STYLE` | No | — | *(Deprecated/Optional)* Legacy avatar style |
 | `AZURE_OPENAI_CHAT_ENDPOINT` | Yes | — | Azure OpenAI resource endpoint |
 | `AZURE_OPENAI_CHAT_KEY` | Yes | — | Azure OpenAI API key |
 | `AZURE_OPENAI_CHAT_DEPLOYMENT` | Yes | — | Chat-completions deployment name |
@@ -170,15 +222,17 @@ will fail fast or run in a degraded mode without them.
 | `COSMOS_JD_CONTAINER` | No | `jobdescriptions` | Job descriptions container name |
 | `COSMOS_EVALUATIONS_CONTAINER` | No | `evaluations` | Evaluations container name |
 | `AZURE_BLOB_CONNECTION_STRING` | One of these two | — | Blob Storage connection string |
-| `AZURE_BLOB_ACCOUNT_NAME` / `AZURE_BLOB_ACCOUNT_KEY` | (or this pair) | — | Blob Storage account credentials |
-| `AZURE_INTERVIEW_CONTAINER` | No | `algo-interview-files` | Container for transcripts/recordings |
-| `AZURE_BLOB_EVALUATIONS_CONTAINER` | No | `algo-evaluations` | Container for PDF reports |
-| `PDF_OUTPUT_DIR` | No | `reports` | Local scratch dir for generated PDFs before upload |
+| `AZURE_BLOB_ACCOUNT_NAME` / `AZURE_BLOB_ACCOUNT_KEY` | (or this pair) | — | Blob Storage account credentials (needed for SAS token generation) |
+| `AZURE_INTERVIEW_CONTAINER` | No | `algo-interview-files` | Container for transcripts and recordings |
+| `AZURE_BLOB_EVALUATIONS_CONTAINER` | No | `algo-evaluations` | Container for generated PDF evaluation reports |
+| `PDF_OUTPUT_DIR` | No | `reports` | Local scratch directory for generated PDFs before upload |
 | `HR_EMAIL` | No | `""` | HR notification recipient |
 | `EMAIL_SENDER` / `EMAIL_SENDER_PASSWORD` | No | `""` | Gmail SMTP sender credentials |
 | `EMAIL_RECEIVER` | No | `""` | Fallback email recipient |
-| `FLASK_SECRET_KEY` | **Yes in production** | `dev-secret-change-me` | Flask session secret — set this explicitly before deploying |
+| `FLASK_SECRET_KEY` | **Yes in production** | `dev-secret-change-me` | Flask session secret — set explicitly before deploying |
 | `CORS_ALLOW_ORIGIN` | No | `*` (reflects request origin) | Restrict CORS to a specific origin |
+
+---
 
 ## Installation
 
@@ -198,9 +252,11 @@ npm install
 cd ../..
 ```
 
+---
+
 ## Run Locally
 
-Running the application locally requires two terminals (one for the Flask backend, and one for the React/Vite frontend):
+Running the application locally requires two terminals (one for the Flask backend and one for the React/Vite frontend):
 
 ### Terminal 1 — Backend (Flask)
 ```bash
@@ -213,7 +269,6 @@ python app.py
 ### Terminal 2 — Frontend (React + Vite)
 ```bash
 cd frontend/app
-npm install        # (if not installed yet)
 npm run dev
 ```
 - Vite dev server starts at **`http://localhost:5173`**.
@@ -223,24 +278,30 @@ npm run dev
 ### Useful Endpoints:
 - **Interview UI (Vite Dev Server)**: http://localhost:5173/
 - **Healthcheck**: http://localhost:5000/api/healthcheck
+- **Live LLM Cost Dashboard**: http://localhost:5000/api/costDashboard?minutes=60
 - **List resume IDs** (dev only): http://localhost:5000/api/debug/resumes
 - **List JD IDs** (dev only): http://localhost:5000/api/debug/jds
 
 Start an interview by POSTing a resume ID:
-
 ```bash
 curl -X POST http://localhost:5000/api/startInterview \
   -H "Content-Type: application/json" \
   -d '{"resume_id": "<a resume id from /api/debug/resumes>"}'
 ```
 
+---
+
 ## Run with Docker
 
-The Docker image builds the React/Vite frontend and serves it through Flask,
-so the complete app uses one host port: **5000**. Run these commands from the
-repository root. Create `backend/.env` from `backend/.env.example` and fill in
-the service settings first:
+### Option 1: Docker Compose (Recommended)
+You can start the application using `docker-compose.yml`:
+```bash
+docker compose up --build
+```
+This builds the multi-stage Docker container and launches the app on port **5000**.
 
+### Option 2: Docker Build & Run
+The Docker image builds the React/Vite frontend and serves it through Flask on port **5000**:
 ```bash
 docker build -t algo-interviewer .
 docker run --rm --name algo-interviewer \
@@ -249,112 +310,58 @@ docker run --rm --name algo-interviewer \
   algo-interviewer
 ```
 
-Open **http://localhost:5000**. The same port serves the interview UI, API,
-Socket.IO, and the Silero VAD WebSocket. No separate Vite server is needed
-when testing the Docker image. For local development with hot reload, use the
-two-terminal steps above instead: Vite runs on **5173** and proxies API and
-WebSocket traffic to Flask on **5000**.
+Open **http://localhost:5000**. The same port serves the interview UI, API, Socket.IO, and Silero VAD WebSocket.
 
-The Dockerfile uses a Node build stage for the frontend and a Python 3.10-slim
-runtime stage. It installs PyTorch from the CPU wheel index because this
-application uses Silero's ONNX inference path rather than GPU inference.
-Docker reads secrets from `backend/.env` at container startup; the env file is
-excluded from the image.
-
-### Build for Azure Container Apps
-
-Azure Container Apps requires a `linux/amd64` image. On Apple Silicon, build
-for that platform explicitly, then push the registry tag:
-
-```bash
-docker buildx build --platform linux/amd64 \
-  -t algo-interviewer:latest \
-  -t dockerhubalgo/algo-interviewer:20261016 \
-  --load .
-docker push dockerhubalgo/algo-interviewer:20261016
-```
-
-Replace `20261016` with a new version tag, then configure Azure Container Apps
-to use `dockerhubalgo/algo-interviewer:20261016`. The container listens on port
-**5000**; configure the Container App ingress target port as `5000`.
+---
 
 ## Key API Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/` | Serves the interview UI |
-| `GET` | `/api/config` | Client-side timing config |
-| `GET` | `/api/getSpeechToken` | Azure Speech STT/TTS token |
-| `GET` | `/api/getIceToken` | WebRTC ICE relay token for the avatar |
-| `POST` | `/api/connectAvatar` | Registers the avatar client |
-| `POST` | `/api/startInterview` | Fetches resume+JD, creates the session, returns the greeting |
-| `POST` | `/api/userResponseStream` | Streams the candidate's answer, returns the next AI question (SSE) |
-| `GET` | `/api/sessionStatus` | Polled by the client every 5s |
-| `POST` | `/api/saveTranscription` | Periodic transcript autosave |
-| `POST` | `/api/uploadRecordingBlock` | Stages a small candidate recording block in Azure Blob Storage |
-| `POST` | `/api/completeRecording` | Commits staged recording blocks into a WebM blob |
-| `POST` | `/api/finalizeInterview` | Ends the session; kicks off background evaluation |
-| `GET` | `/api/healthcheck` | Liveness check |
+| `GET` | `/` | Serves the React interview UI |
+| `GET` | `/api/config` | Client-side timing and threshold configuration |
+| `GET` | `/api/getSpeechToken` | Azure Speech STT & TTS token |
+| `POST` | `/api/startInterview` | Fetches resume + JD, initializes session, returns greeting |
+| `POST` | `/api/userResponseStream` | Streams candidate's spoken response and yields next AI question (SSE) |
+| `GET` | `/api/sessionStatus` | Polled by the client every 5s for session state and phase |
+| `POST` | `/api/saveTranscription` | Real-time / periodic transcript autosave (marks session inactive on final) |
+| `POST` | `/api/uploadRecordingBlock` | Stages a 1MB chunked candidate recording block in Azure Blob Storage |
+| `POST` | `/api/completeRecording` | Commits staged recording blocks into a finalized WebM blob |
+| `POST` | `/api/getRecordingSasToken` | Generates a scoped SAS token for direct browser-to-blob video uploads |
+| `GET` | `/api/costDashboard` | Live LLM token usage and estimated USD costs for the last N minutes |
+| `POST` | `/api/finalizeInterview` | Ends the session; triggers background evaluation and PDF generation |
+| `GET` | `/api/healthcheck` | Liveness and configuration check |
+| `GET` | `/api/getIceToken` | *(Legacy)* WebRTC ICE relay token for avatar |
+| `POST` | `/api/connectAvatar` | *(Legacy)* Avatar client registration |
 
-Full route list: `backend/routes/avatar.py`, `backend/routes/interview/`,
-`backend/routes/debug.py`.
+Full route definitions: `backend/routes/cost.py`, `backend/routes/interview/`, and `backend/routes/debug.py`.
+
+---
 
 ## How Evaluation Works
 
-Once `/api/finalizeInterview` is called, a background thread runs
-`services.evaluation.evaluate_candidate()`:
+Once `/api/finalizeInterview` is called, a background thread runs `services.evaluation.evaluate_candidate()`:
 
-1. Re-fetches the resume + JD from Cosmos DB (`backend/cosmos_db/combined.py`)
-2. Assesses interview quality (duration, meaningful-answer count)
-3. Groups the JD into technical evaluation categories, then scores technical
-   and soft skills via Azure OpenAI (`services/evaluation/scoring/`)
-4. Generates the hiring recommendation + executive summary
-5. Builds the PDF report (`services/evaluation/report/`) and uploads it to
-   Blob Storage
-6. Persists the evaluation to Cosmos and marks the resume `completed`
-7. Emails HR and posts an in-app notification
+1. **Re-fetches Context**: Loads candidate resume and Job Description from Cosmos DB (`backend/cosmos_db/combined.py`).
+2. **Quality Checks**: Assesses interview length, answering metrics, and audio/transcript sanity.
+3. **Scoring via Azure OpenAI**: Groups JD into technical categories and evaluates both technical and soft skills (`services/evaluation/scoring/`).
+4. **Hiring Recommendation**: Generates an executive summary and final hiring recommendation.
+5. **PDF Report Generation**: Builds a comprehensive evaluation PDF report including an integrity breakdown (`services/evaluation/report/`) and uploads it to Azure Blob Storage.
+6. **Data Persistence**: Stores evaluation results in Cosmos DB and marks the candidate resume status as `completed`.
+7. **Notifications**: Sends notification emails to HR and registers in-app Cosmos DB notifications.
 
-Every LLM prompt used in this flow lives in one file:
-`backend/services/evaluation/prompts.py`. Prompts for the *live* interview
-(the main system prompt, semantic VAD, AI-interrupt decisions, silence
-nudges) live in `backend/services/interview_session/prompts.py` (and `backend/prompts.py`), since that's a distinct
-concern from post-interview scoring.
+---
 
 ## Testing
 
 ```bash
 pip install pytest ruff
 
-# Backend unit tests (no Azure calls — dummy credentials only)
+# Backend unit tests (dummy credentials only, no live Azure calls)
 pytest -q
 
-# Lint (bug-catching rules on legacy code, full rules on tests/)
+# Linting
 ruff check backend tests
 ```
 
-`tests/conftest.py` makes `backend/` importable and sets dummy Azure
-credentials so `config.py`/`cosmos_db_connector` import cleanly without a
-real `.env`. Nothing in the suite makes a live Azure call — Cosmos- and
-Speech-touching routes (`/api/healthcheck`, `/api/debug/*`) are intentionally
-left untested here since they'd be slow/flaky without real credentials.
-CI (`.github/workflows/ci.yml`) runs this on every push/PR against Python
-3.10 and 3.11.
-
-## Known Housekeeping
-
-Two files are confirmed dead code — not imported or registered anywhere —
-and are safe to delete: `backend/function.py` and
-`backend/semantic_endpoint_route.py`. See
-[`docs/KT/Backend_Refactoring_Guide.pdf`](docs/KT/Backend_Refactoring_Guide.pdf)
-and [`docs/KT/Hardcoded_Values_Audit.pdf`](docs/KT/Hardcoded_Values_Audit.pdf)
-for the full list of known cleanup items.
-
-## Notes
-
-- In local development, the React frontend runs on Vite (`http://localhost:5173`) and proxies API and WebSocket requests to the Flask backend (`http://localhost:5000`).
-- Session state is in-memory only (`config.interview_sessions`); restarting
-  the Flask process loses any in-progress interviews. A background thread
-  evicts idle sessions after 2 hours.
-- Logging is configured once in `app.py` via `logging.basicConfig()`; all
-  `services/` and `repositories/` modules log through
-  `logging.getLogger(__name__)`.
+CI (`.github/workflows/dockerhub.yml`) automatically builds and pushes the Docker container to Docker Hub on push.
