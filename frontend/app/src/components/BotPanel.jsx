@@ -1,4 +1,4 @@
-import AvatarVideo from '../../../../src/components/AvatarVideo.jsx';
+import AvatarVideo from './AvatarVideo.jsx';
 import './BotPanel.css';
 
 const LABELS = {
