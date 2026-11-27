@@ -1,4 +1,4 @@
-import botImg from '../assets/bot.jpg';
+import AvatarVideo from '../../../../src/components/AvatarVideo.jsx';
 import './BotPanel.css';
 
 const LABELS = {
@@ -29,7 +29,7 @@ export default function BotPanel({
         <div className="bot-ring bot-ring--2" />
         <div className="bot-ring bot-ring--3" />
         <div className="bot-avatar">
-          <img src={botImg} alt="AI interviewer" className="bot-avatar-img" />
+          <AvatarVideo isSpeaking={currentState === 'speaking'} />
         </div>
         {currentState !== 'idle' && (
           <div className="bot-badge">
