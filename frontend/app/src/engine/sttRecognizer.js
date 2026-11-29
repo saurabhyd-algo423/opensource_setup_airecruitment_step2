@@ -1,12 +1,72 @@
 import { FILLER_REGEX, TOKEN_REFRESH_MS } from './constants.js';
+import { io } from 'socket.io-client';
 
 /**
- * sttRecognizer.js — Azure STT recognizer lifecycle + proactive/reactive
- * token refresh. Ported from interview.js `setupRecognizer()` / `startSTT()` /
- * `_rebuildRecognizer()` / `_startTokenRefresh()` / `_stopTokenRefresh()`.
+ * sttRecognizer.js — Inworld STT streaming and Azure recognizer lifecycle.
  */
 export function attachSttRecognizer(engine) {
+  function handlePartial(text) {
+    text = (text || '').trim();
+    if (!text) return;
+    if (engine.STATE === 'speaking') { engine.doInterrupt(); return; }
+    if (engine.STATE !== 'listening') return;
+    engine.showMicPill('listening', [engine._candidateTurnFinal, text].filter(Boolean).join(' '));
+    engine._lastSttSpeechMs = Date.now();
+    engine._postSpeechDone = false;
+    engine._lastEnergyMs = Date.now();
+    engine._hadEnergyThisTurn = true;
+    engine._cancelTurnGrace('candidate resumed speaking (STT interim)');
+    engine._candidateTurnPartial = text;
+    if (FILLER_REGEX.test(text)) {
+      engine._fillerHoldMs = Date.now();
+      console.log('[Prosody] filler word detected — extending hold:', text.slice(-20));
+    }
+    engine._checkAndTriggerAIInterrupt();
+  }
+
+  function handleFinal(text) {
+    text = (text || '').trim();
+    if (!text) return;
+    if (engine.STATE !== 'listening') { console.log('[STT] Ignored (STATE=' + engine.STATE + '):', text); return; }
+    if (engine.submitLock || text === engine.lastSubmittedText) { console.log('[STT] Dedup skip:', text); return; }
+    console.log('[STT] Phrase finalized — starting breath-pause grace window:', text);
+    engine._lastSttSpeechMs = Date.now();
+    engine._postSpeechDone = false;
+    engine._candidateTurnFinal += (engine._candidateTurnFinal ? ' ' : '') + text;
+    engine._candidateTurnPartial = '';
+    engine.showMicPill('listening', engine._candidateTurnFinal);
+    engine._accumulatedSpeech += (engine._accumulatedSpeech ? ' ' : '') + text;
+    engine._scheduleTurnGrace();
+  }
+
+  function setupInworldRecognizer() {
+    if (engine.sttSocket) engine.sttSocket.disconnect();
+    engine.sttSocket = io('/stt', {
+      transports: ['websocket'],
+      auth: { session_id: engine.sessionId },
+    });
+    engine.sttSocket.on('connect', () => console.log('[Inworld STT] Streaming connection ready'));
+    engine.sttSocket.on('stt_ready', () => console.log('[Inworld STT] Upstream stream ready'));
+    engine.sttSocket.on('transcript', ({ text, is_final }) => {
+      if (is_final) handleFinal(text);
+      else handlePartial(text);
+    });
+    engine.sttSocket.on('stt_error', ({ message }) => {
+      console.error('[Inworld STT] Error:', message);
+      engine.setStatus('Speech recognition connection error', 'error');
+    });
+    engine.sttSocket.on('connect_error', (error) => {
+      console.error('[Inworld STT] Connection failed:', error);
+      engine.setStatus('Speech recognition connection error', 'error');
+    });
+    engine.sttSocket.on('disconnect', () => console.warn('[Inworld STT] Streaming connection closed'));
+  }
+
   function setupRecognizer() {
+    if (engine.cfg.sttProvider === 'inworld') {
+      setupInworldRecognizer();
+      return;
+    }
     const SpeechSDK = window.SpeechSDK;
     const audioCfg = SpeechSDK.AudioConfig.fromStreamInput(engine.pushStream);
     engine.recognizer = new SpeechSDK.SpeechRecognizer(engine.speechCfg, audioCfg);
@@ -99,6 +159,7 @@ export function attachSttRecognizer(engine) {
   }
 
   function startSTT() {
+    if (engine.cfg.sttProvider === 'inworld') return;
     engine.recognizer.startContinuousRecognitionAsync(
       () => console.log('[STT] Running'),
       err => console.error('[STT] Start failed:', err)
@@ -111,6 +172,7 @@ export function attachSttRecognizer(engine) {
    * Called from the canceled handler on StatusCode 1006 (auth failure).
    */
   async function _rebuildRecognizer() {
+    if (engine.cfg.sttProvider === 'inworld') return;
     console.log('[TokenRefresh] Rebuilding recognizer with force-fresh token…');
 
     try {
@@ -139,6 +201,7 @@ export function attachSttRecognizer(engine) {
    * 30-minute interview, stopped only when the interview truly ends.
    */
   function _startTokenRefresh() {
+    if (engine.cfg.sttProvider !== 'azure' && engine.cfg.ttsProvider !== 'azure') return;
     if (engine._tokenRefreshTimer) return;   // already running
     engine._tokenRefreshTimer = setInterval(async () => {
       if (engine.STATE === 'done' || engine._finishCalled) {
@@ -168,5 +231,12 @@ export function attachSttRecognizer(engine) {
     }
   }
 
-  return { setupRecognizer, startSTT, _rebuildRecognizer, _startTokenRefresh, _stopTokenRefresh };
+  function stopSTT() {
+    if (engine.sttSocket) {
+      engine.sttSocket.disconnect();
+      engine.sttSocket = null;
+    }
+  }
+
+  return { setupRecognizer, startSTT, stopSTT, _rebuildRecognizer, _startTokenRefresh, _stopTokenRefresh };
 }

@@ -18,6 +18,20 @@ SPEECH_REGION   = os.getenv("SPEECH_REGION", "eastus")
 AVATAR_CHARACTER = os.getenv("AVATAR_CHARACTER")
 AVATAR_STYLE     = os.getenv("AVATAR_STYLE")
 TTS_VOICE        = os.getenv("TTS_VOICE")
+STT_PROVIDER     = os.getenv("STT_PROVIDER", "inworld").strip().lower()
+TTS_PROVIDER     = os.getenv("TTS_PROVIDER", "inworld").strip().lower()
+if STT_PROVIDER not in {"inworld", "azure"}:
+    raise ValueError("STT_PROVIDER must be 'inworld' or 'azure'")
+if TTS_PROVIDER not in {"inworld", "azure"}:
+    raise ValueError("TTS_PROVIDER must be 'inworld' or 'azure'")
+INWORLD_API_KEY = os.getenv("INWORLD_API_KEY", "").strip()
+INWORLD_STT_URL = os.getenv(
+    "INWORLD_STT_URL",
+    "wss://api.inworld.ai/stt/v1/transcribe:streamBidirectional",
+)
+INWORLD_TTS_URL = os.getenv("INWORLD_TTS_URL", "https://api.inworld.ai/tts/v1/voice")
+INWORLD_TTS_MODEL = os.getenv("INWORLD_TTS_MODEL", "inworld-tts-2-flash")
+INWORLD_TTS_VOICE_ID = os.getenv("INWORLD_TTS_VOICE_ID", "").strip()
 COSMOS_EVALUATIONS_CONTAINER = os.getenv("COSMOS_EVALUATIONS_CONTAINER")
 # ══════════════════════════════════════════════════════════════════════════════
 # AZURE OPENAI

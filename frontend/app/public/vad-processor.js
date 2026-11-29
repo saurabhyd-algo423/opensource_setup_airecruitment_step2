@@ -3,8 +3,7 @@
  *
  * Two responsibilities:
  *   1. Convert raw microphone Float32 samples → Int16 PCM frames
- *      and post them to the main thread for the Azure STT push-stream.
- *      (UNCHANGED from before — Azure STT path is unaffected.)
+ *      and post them to the main thread for the selected STT provider.
  *
  *   2. Downsample the same input to 16 kHz and accumulate fixed
  *      512-sample (32 ms) windows, posting them to the main thread as
@@ -12,7 +11,7 @@
  *      server-side Silero VAD over a WebSocket — speech/silence
  *      decisions no longer happen locally via RMS energy.
  *
- * Frame size (PCM / Azure):  20 ms @ 48 kHz = 960 samples per post.
+ * Frame size (PCM / STT):   20 ms @ 48 kHz = 960 samples per post.
  * Frame size (VAD / Silero): 32 ms @ 16 kHz = 512 samples per post.
  */
 
@@ -27,7 +26,7 @@ const RESAMPLE_RATIO  = SAMPLE_RATE / VAD_SAMPLE_RATE;     // 3.0
 class PcmPassthroughProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    /* PCM (Azure) state — unchanged */
+    /* PCM stream state */
     this._buf = new Float32Array(FRAME_SAMPLES);
     this._pos = 0;
 
@@ -66,7 +65,7 @@ class PcmPassthroughProcessor extends AudioWorkletProcessor {
     const ch = (inputs[0] || [])[0];
     if (!ch) return true;
 
-    /* ── 1. PCM frame → main thread (for Azure STT) — unchanged ── */
+    /* ── 1. PCM frame → main thread (for STT) ── */
     for (let i = 0; i < ch.length; i++) {
       this._buf[this._pos++] = ch[i];
       if (this._pos >= FRAME_SAMPLES) {

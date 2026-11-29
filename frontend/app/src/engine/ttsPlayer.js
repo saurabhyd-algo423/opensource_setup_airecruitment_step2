@@ -1,11 +1,11 @@
 /**
- * ttsPlayer.js — Standalone audio-only Azure TTS player using the Web Audio API.
+ * ttsPlayer.js — Audio-only Inworld TTS player with an optional Azure fallback.
  * Plays synthesized sentences strictly in FIFO order, pre-synthesizing the next
  * sentence in advance for low latency, and feeding both the local speakers
  * and a MediaStream destination for interview recording.
  */
 
-const DEFAULT_VOICE = 'en-US-JennyMultilingualNeural';
+const DEFAULT_AZURE_VOICE = 'en-US-JennyMultilingualNeural';
 
 export class TtsPlayer {
   /**
@@ -18,13 +18,19 @@ export class TtsPlayer {
    */
   constructor({
     speechCfg,
+    provider,
+    api,
+    getSessionId,
     voice,
     onSentenceStart,
     onSentenceEnd,
     onQueueEmpty,
   } = {}) {
     this.speechCfg = speechCfg || null;
-    this.voice = voice || DEFAULT_VOICE;
+    this.provider = provider || 'inworld';
+    this.api = api || null;
+    this.getSessionId = getSessionId || (() => null);
+    this.voice = voice || (this.provider === 'azure' ? DEFAULT_AZURE_VOICE : '');
     this.onSentenceStart = onSentenceStart || null;
     this.onSentenceEnd = onSentenceEnd || null;
     this.onQueueEmpty = onQueueEmpty || null;
@@ -125,11 +131,18 @@ export class TtsPlayer {
   }
 
   /**
-   * Request raw synthesis audio bytes from Azure TTS.
+   * Request raw synthesis audio bytes from the selected provider.
    * @param {string} text
    * @returns {Promise<ArrayBuffer>}
    */
   _synthesizeText(text) {
+    if (this.provider === 'inworld') {
+      if (!this.api || !this.getSessionId()) {
+        return Promise.reject(new Error('Inworld TTS is not initialized.'));
+      }
+      return this.api.synthesizeTts(text, this.getSessionId(), this.voice);
+    }
+
     return new Promise((resolve, reject) => {
       const synth = this._getSynthesizer();
       if (!synth) {

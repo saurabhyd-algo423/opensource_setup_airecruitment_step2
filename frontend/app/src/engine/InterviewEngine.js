@@ -35,7 +35,7 @@ export class InterviewEngine {
     this._listeners = new Set();
 
     // ── runtime config (was server-templated CFG; now fetched from /api/config) ──
-    this.cfg = { ttsVoice: '', speechRegion: '' };
+    this.cfg = { ttsVoice: '', speechRegion: '', sttProvider: 'inworld', ttsProvider: 'inworld' };
     this.tts = null;
 
     // ── UI snapshot React renders from ──
@@ -155,9 +155,8 @@ export class InterviewEngine {
 
     this._checkPageRefresh();
 
-    // ── kick off the two fire-and-forget requests the original page did at script load ──
+    // ── load runtime speech provider configuration ──
     this._loadConfig();
-    this._prefetchSpeechToken();
   }
 
   // ── React bridge ──
@@ -184,9 +183,16 @@ export class InterviewEngine {
         this.cfg = {
           ttsVoice: cfg.tts_voice,
           speechRegion: cfg.speech_region,
+          sttProvider: cfg.stt_provider || 'inworld',
+          ttsProvider: cfg.tts_provider || 'inworld',
         };
+        if (this.cfg.sttProvider === 'azure' || this.cfg.ttsProvider === 'azure') {
+          this._prefetchSpeechToken();
+        }
       }
-    } catch (_) { /* startInterview will still work off whatever Cosmos DB returns */ }
+    } catch (err) {
+      console.warn('[Config] Could not load runtime config; using Inworld defaults:', err);
+    }
   }
 
   /* ── Pre-cached speech token (fetched on page load) ── */
@@ -204,6 +210,9 @@ export class InterviewEngine {
     if (this.tts) return this.tts;
     this.tts = new TtsPlayer({
       speechCfg: this.speechCfg,
+      provider: this.cfg.ttsProvider,
+      api: this.api,
+      getSessionId: () => this.sessionId,
       voice: this.cfg.ttsVoice,
       onSentenceStart: (text) => this.onAiSentenceStart(text),
       onSentenceEnd: (text) => this.onAiSentenceEnd(text),
@@ -212,6 +221,7 @@ export class InterviewEngine {
   }
 
   async _initSpeechConfig() {
+    if (this.cfg.sttProvider !== 'azure' && this.cfg.ttsProvider !== 'azure') return;
     this.showOverlay('Fetching speech token…');
     const cached = this._prefetchedToken;
     const cachedIsFresh = cached && !cached.error && cached.expiresAt && (cached.expiresAt - Date.now() > 30000);
@@ -220,8 +230,10 @@ export class InterviewEngine {
     if (tok.error) throw new Error(tok.error);
 
     this.speechCfg = window.SpeechSDK.SpeechConfig.fromAuthorizationToken(tok.token, this.cfg.speechRegion);
-    this.speechCfg.speechSynthesisVoiceName = this.cfg.ttsVoice || 'en-US-JennyMultilingualNeural';
-    this.speechCfg.speechRecognitionLanguage = 'en-US';
+    if (this.cfg.ttsProvider === 'azure') {
+      this.speechCfg.speechSynthesisVoiceName = this.cfg.ttsVoice || 'en-US-JennyMultilingualNeural';
+    }
+    if (this.cfg.sttProvider === 'azure') this.speechCfg.speechRecognitionLanguage = 'en-US';
 
     if (this.tts) {
       this.tts.speechCfg = this.speechCfg;
@@ -555,13 +567,17 @@ export class InterviewEngine {
       console.warn('[Lockdown] Fullscreen request on start:', err);
     });
 
-    for (let i = 0; i < 50; i++) {
-      if (typeof window.SpeechSDK !== 'undefined') break;
-      await new Promise(r => setTimeout(r, 100));
-    }
-    if (typeof window.SpeechSDK === 'undefined') {
-      alert('Azure Speech SDK has not loaded.\nDisable ad-blocker and refresh.');
-      return;
+    await this._loadConfig();
+
+    if (this.cfg.sttProvider === 'azure' || this.cfg.ttsProvider === 'azure') {
+      for (let i = 0; i < 50; i++) {
+        if (typeof window.SpeechSDK !== 'undefined') break;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      if (typeof window.SpeechSDK === 'undefined') {
+        alert('Azure Speech SDK has not loaded.\nDisable ad-blocker and refresh.');
+        return;
+      }
     }
 
     this.setStatus('Initializing…', '');
@@ -759,6 +775,7 @@ export class InterviewEngine {
     console.log('[Finish] Camera off');
 
     /* ── 5. Stop STT + mic audio pipeline ───────────────────────────────── */
+    this.stopSTT();
     try { if (this.recognizer) await this.recognizer.stopContinuousRecognitionAsync(); } catch (_) { }
     try { if (this.pushStream) { this.pushStream.close(); this.pushStream = null; } } catch (_) { }
     try { if (this.audioCtx) { this.audioCtx.close(); this.audioCtx = null; } } catch (_) { }
