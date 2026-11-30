@@ -123,6 +123,7 @@ export class InterviewEngine {
 
     this._vadSocket = null;
     this._vadConnected = false;
+    this._lastVadSpeechMs = 0;
 
     this._prosodyHoldMs = 0;
     this._fillerHoldMs = 0;

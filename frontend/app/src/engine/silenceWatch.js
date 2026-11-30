@@ -29,6 +29,7 @@ export function attachSilenceWatch(engine) {
       engine._accumulatedSpeech = '';
       engine._hadEnergyThisTurn = false;
       engine._lastSttSpeechMs = 0;
+      engine._lastVadSpeechMs = 0;
       engine._silenceCumulMs = 0;
       engine._silenceTier = 0;
       engine._postSpeechDone = false;
@@ -147,7 +148,7 @@ export function attachSilenceWatch(engine) {
   async function _commitTurn() {
     engine._turnGraceTimer = null;
     if (engine.STATE !== 'listening' || engine.submitLock) return;
-    const text = engine._accumulatedSpeech.trim();
+    const text = (engine._accumulatedSpeech.trim() + ' ' + (engine._candidateTurnPartial || '').trim()).trim();
     if (!text) return;
 
     engine.submitLock = true; engine.STATE = 'thinking'; engine.showMicPill('thinking');
@@ -252,30 +253,22 @@ export function attachSilenceWatch(engine) {
   async function _doPostSpeechPause() {
     const finalizedText = engine._accumulatedSpeech.trim();
     const partialText = (engine._candidateTurnPartial || '').trim();
-    const text = finalizedText || partialText;
+    const text = (finalizedText + ' ' + partialText).trim();
     const words = text ? text.split(/\s+/).length : 0;
     console.log(`[SilenceWatch] Post-speech pause — ${words} word(s) accumulated`);
 
-    if (words >= 15) {
-      /* Enough words for a real answer — submit directly.
-         6-word answers are almost always sentence fragments, not complete
-         interview responses, so the threshold is raised to 15. */
+    if (words >= 3) {
       console.log('[SilenceWatch] Submitting accumulated speech:', text.slice(0, 60));
-      if (!finalizedText) {
-        engine._accumulatedSpeech = text;
-        engine._candidateTurnPartial = '';
-        engine._stopSilenceWatch();
-        engine.submitLock = true;
-        engine.STATE = 'thinking';
-        engine.showMicPill('thinking');
-        await engine.handleUserInput(text);
-        return;
-      }
+      engine._accumulatedSpeech = text;
+      engine._candidateTurnPartial = '';
       engine._stopSilenceWatch();
-      engine.submitLock = true; engine.STATE = 'thinking'; engine.showMicPill('thinking');
+      engine.submitLock = true;
+      engine.STATE = 'thinking';
+      engine.showMicPill('thinking');
       await engine.handleUserInput(text);
+      return;
     } else {
-      /* Too short — probably a false start; give a gentle post-silence nudge */
+      /* Too short — give a gentle post-silence nudge */
       console.log('[SilenceWatch] Accumulated text too short — post_silence nudge');
       await _fireNudge('post_silence', text);
     }

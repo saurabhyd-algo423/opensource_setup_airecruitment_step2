@@ -161,12 +161,19 @@ def test_inworld_stt_configures_binary_pcm_stream(monkeypatch):
             "sampleRateHertz": 48000,
             "numberOfChannels": 1,
             "language": "en",
+            "endOfTurnConfidenceThreshold": 0.3,
+            "inworldSttV1Config": {
+                "minEndOfTurnSilenceWhenConfident": 200,
+            },
         },
-        "audioProtocol": "BINARY",
     }
     audio, audio_opcode = connection.ws.sent[1]
-    assert audio == b"\x01\x02"
-    assert audio_opcode == inworld_stt.websocket.ABNF.OPCODE_BINARY
+    assert audio_opcode is None
+    assert json.loads(audio) == {
+        "audioChunk": {
+            "content": "AQI=",
+        }
+    }
     assert emitted[0][0] == "stt_ready"
 
 

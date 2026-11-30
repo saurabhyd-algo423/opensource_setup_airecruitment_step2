@@ -26,11 +26,14 @@ export function attachAudioPipeline(engine) {
       console.warn('[VAD] Silero socket disconnected');
     });
     engine._vadSocket.on('vad_result', ({ is_speech, pitch_trend, energy_trend, prosody_hold }) => {
-      if (engine.STATE !== 'listening') return;
       if (is_speech) {
-        engine._lastEnergyMs = Date.now();
-        engine._hadEnergyThisTurn = true;
+        engine._lastVadSpeechMs = Date.now();
+        if (engine.STATE === 'listening') {
+          engine._lastEnergyMs = engine._lastVadSpeechMs;
+          engine._hadEnergyThisTurn = true;
+        }
       }
+      if (engine.STATE !== 'listening') return;
       /* ── Approach 4: prosody cue from vad-server.py ──
          A rising pitch contour (not fading in energy) means "still talking"
          even through a brief VAD-silent gap — refresh the hold, don't touch
@@ -109,15 +112,15 @@ export function attachAudioPipeline(engine) {
         } else if (engine.STATE === 'thinking') {
           if (engine.cfg.sttProvider === 'azure') {
             engine.pushStream?.write(SILENCE_BUFFER);
-          } else if (engine.sttSocket?.connected) {
-            engine.sttSocket.emit('audio_chunk', SILENCE_BUFFER);
           }
         }
         return;
       }
 
       /* ── VAD: forward downsampled frame to server-side Silero ── */
-      if (data.type === 'vad_chunk' && engine.STATE === 'listening' && engine._vadConnected) {
+      if (data.type === 'vad_chunk' &&
+          (engine.STATE === 'listening' || engine.STATE === 'speaking') &&
+          engine._vadConnected) {
         engine._vadSocket.emit('audio_chunk', data.buffer.buffer);
       }
     };

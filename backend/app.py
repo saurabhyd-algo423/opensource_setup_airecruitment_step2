@@ -26,6 +26,9 @@ Run:
     python app.py
 """
 
+import eventlet
+eventlet.monkey_patch()
+
 import logging
 import os
 

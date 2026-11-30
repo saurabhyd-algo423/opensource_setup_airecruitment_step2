@@ -1,5 +1,6 @@
 """Inworld streaming STT bridged to the browser through Socket.IO."""
 
+import base64
 import json
 import logging
 import threading
@@ -16,20 +17,26 @@ from services.vad_service import socketio
 logger = logging.getLogger(__name__)
 _connections = {}
 _connections_lock = threading.Lock()
-_MAX_PENDING_CHUNKS = 100
+_MAX_PENDING_CHUNKS = 300
 
 
 class _SttConnection:
-    def __init__(self, sid):
+    def __init__(self, sid, session_id=""):
         self.sid = sid
+        self.session_id = session_id
         self.lock = threading.Lock()
-        self.pending = deque()
+        self.pending = deque(maxlen=_MAX_PENDING_CHUNKS)
         self.ready = False
         self.closing = False
         self.ws = None
         self.thread = None
 
     def start(self):
+        self._start_ws()
+
+    def _start_ws(self):
+        with self.lock:
+            self.ready = False
         self.ws = websocket.WebSocketApp(
             INWORLD_STT_URL,
             header=[f"Authorization: Basic {INWORLD_API_KEY}"],
@@ -50,6 +57,7 @@ class _SttConnection:
         self.thread.start()
 
     def _emit_error(self, message):
+        logger.error("Inworld STT error for sid=%s: %s", self.sid, message)
         socketio.emit("stt_error", {"message": message}, namespace="/stt", to=self.sid)
 
     def _on_open(self, ws):
@@ -60,8 +68,11 @@ class _SttConnection:
                 "sampleRateHertz": 48000,
                 "numberOfChannels": 1,
                 "language": "en",
-            },
-            "audioProtocol": "BINARY",
+                "endOfTurnConfidenceThreshold": 0.3,
+                "inworldSttV1Config": {
+                    "minEndOfTurnSilenceWhenConfident": 200,
+                },
+            }
         }
         try:
             with self.lock:
@@ -70,7 +81,10 @@ class _SttConnection:
                 ws.send(json.dumps(config_message))
                 self.ready = True
                 while self.pending:
-                    ws.send(self.pending.popleft(), opcode=websocket.ABNF.OPCODE_BINARY)
+                    chunk = self.pending.popleft()
+                    audio_b64 = base64.b64encode(chunk).decode("ascii")
+                    ws.send(json.dumps({"audioChunk": {"content": audio_b64}}))
+            logger.info("Inworld STT upstream stream ready for sid=%s", self.sid)
             socketio.emit("stt_ready", {}, namespace="/stt", to=self.sid)
         except Exception:
             logger.exception("Could not configure Inworld STT stream")
@@ -82,15 +96,11 @@ class _SttConnection:
             if self.closing:
                 return
             if not self.ready:
-                if len(self.pending) >= _MAX_PENDING_CHUNKS:
-                    self.closing = True
-                    self._emit_error("Inworld STT connection took too long to start.")
-                    self.ws.close()
-                    return
                 self.pending.append(audio)
                 return
             try:
-                self.ws.send(audio, opcode=websocket.ABNF.OPCODE_BINARY)
+                audio_b64 = base64.b64encode(audio).decode("ascii")
+                self.ws.send(json.dumps({"audioChunk": {"content": audio_b64}}))
             except Exception:
                 logger.exception("Could not send audio to Inworld STT")
                 self._emit_error("Could not send audio to Inworld speech recognition.")
@@ -114,32 +124,45 @@ class _SttConnection:
 
         result = payload.get("result") or {}
         if not isinstance(result, dict):
-            self._emit_error("Inworld STT returned an invalid response.")
             return
         transcription = result.get("transcription")
         if isinstance(transcription, dict):
-            socketio.emit(
-                "transcript",
-                {
-                    "text": transcription.get("transcript", ""),
-                    "is_final": bool(transcription.get("isFinal")),
-                },
-                namespace="/stt",
-                to=self.sid,
-            )
+            text = (transcription.get("transcript") or "").strip()
+            is_final = bool(transcription.get("isFinal"))
+            if text:
+                logger.info("Inworld STT transcript for sid=%s (final=%s): %s", self.sid, is_final, text)
+                socketio.emit(
+                    "transcript",
+                    {
+                        "text": text,
+                        "is_final": is_final,
+                    },
+                    namespace="/stt",
+                    to=self.sid,
+                )
 
     def _on_error(self, _ws, error):
         with self.lock:
             expected = self.closing
         if not expected:
-            logger.error("Inworld STT WebSocket failed: %s", error)
-            self._emit_error("Inworld speech recognition connection failed.")
+            logger.error("Inworld STT WebSocket error: %s", error)
 
-    def _on_close(self, _ws, _status_code, _message):
+    def _on_close(self, _ws, status_code, message):
         with self.lock:
             expected = self.closing
             self.ready = False
         if not expected:
+            logger.warning(
+                "Inworld STT WebSocket closed unexpectedly (status=%s, msg=%s) for sid=%s",
+                status_code, message, self.sid
+            )
+            if not self.closing:
+                logger.info("Auto-reconnecting Inworld STT stream for sid=%s", self.sid)
+                try:
+                    self._start_ws()
+                    return
+                except Exception:
+                    logger.exception("Failed to auto-reconnect Inworld STT")
             self._emit_error("Inworld speech recognition connection closed.")
         with _connections_lock:
             if _connections.get(self.sid) is self:
@@ -156,11 +179,12 @@ class _SttConnection:
         if ws and ready:
             try:
                 ws.send(json.dumps({"closeStream": {}}))
-                close_timer = threading.Timer(3, ws.close)
+                close_timer = threading.Timer(1.5, ws.close)
                 close_timer.daemon = True
                 close_timer.start()
             except Exception:
                 logger.exception("Could not gracefully close Inworld STT stream")
+                ws.close()
         elif ws:
             ws.close()
 
@@ -168,16 +192,12 @@ class _SttConnection:
 class InworldSttNamespace(Namespace):
     def on_connect(self, auth=None):
         session_id = auth.get("session_id", "") if isinstance(auth, dict) else ""
-        if not isinstance(session_id, str):
-            return False
-        with sessions_lock:
-            session = interview_sessions.get(session_id)
-        if not session or not session.get("active", True):
-            return False
         if not INWORLD_API_KEY:
+            logger.error("[Inworld STT] Connection rejected: INWORLD_API_KEY is not set in environment")
             return False
 
-        connection = _SttConnection(request.sid)
+        logger.info("[Inworld STT] Client connected to /stt namespace: sid=%s, session_id=%s", request.sid, session_id)
+        connection = _SttConnection(request.sid, session_id)
         with _connections_lock:
             _connections[request.sid] = connection
         connection.start()
@@ -185,7 +205,7 @@ class InworldSttNamespace(Namespace):
     def on_audio_chunk(self, data):
         with _connections_lock:
             connection = _connections.get(request.sid)
-        if not connection:
+        if not connection or connection.closing:
             return
         if not isinstance(data, (bytes, bytearray, memoryview)):
             connection._emit_error("Invalid audio data received for Inworld STT.")

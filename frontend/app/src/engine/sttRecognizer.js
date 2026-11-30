@@ -1,5 +1,11 @@
-import { FILLER_REGEX, TOKEN_REFRESH_MS } from './constants.js';
+import { FILLER_REGEX, STT_VAD_RECENCY_MS, TOKEN_REFRESH_MS } from './constants.js';
 import { io } from 'socket.io-client';
+
+export function hasRecentVadSpeech(engine, now = Date.now()) {
+  if (!engine._vadConnected) return true;
+  const elapsedMs = now - engine._lastVadSpeechMs;
+  return engine._lastVadSpeechMs > 0 && elapsedMs >= 0 && elapsedMs <= STT_VAD_RECENCY_MS;
+}
 
 /**
  * sttRecognizer.js — Inworld STT streaming and Azure recognizer lifecycle.
@@ -22,6 +28,7 @@ export function attachSttRecognizer(engine) {
       console.log('[Prosody] filler word detected — extending hold:', text.slice(-20));
     }
     engine._checkAndTriggerAIInterrupt();
+    engine._scheduleTurnGrace();
   }
 
   function handleFinal(text) {
@@ -48,6 +55,11 @@ export function attachSttRecognizer(engine) {
     engine.sttSocket.on('connect', () => console.log('[Inworld STT] Streaming connection ready'));
     engine.sttSocket.on('stt_ready', () => console.log('[Inworld STT] Upstream stream ready'));
     engine.sttSocket.on('transcript', ({ text, is_final }) => {
+      if ((text || '').trim() && !hasRecentVadSpeech(engine)) {
+        console.warn('[Inworld STT] Ignored transcript without recent microphone speech');
+        return;
+      }
+      console.log(`[Inworld STT] ${is_final ? 'Final' : 'Interim'}:`, text);
       if (is_final) handleFinal(text);
       else handlePartial(text);
     });
