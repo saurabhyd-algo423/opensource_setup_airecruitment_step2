@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import AvatarVideo from './AvatarVideo.jsx';
 import './BotPanel.css';
 
@@ -12,6 +13,8 @@ export default function BotPanel({
   micLevel = 0,
   text = '',
   speaker = 'ai',
+  question = '',
+  answer = '',
 }) {
   const currentState = ['speaking', 'listening', 'thinking', 'idle'].includes(state)
     ? state
@@ -19,12 +22,26 @@ export default function BotPanel({
 
   const labelText = LABELS[currentState] || '';
   const clampedMicLevel = Math.max(4, Math.min(100, Number(micLevel) || 0));
-  const hasText = Boolean(text && text.trim());
-  const isYou = speaker === 'you';
+  const answerBodyRef = useRef(null);
+  const answerText = answer || '';
+  const hasAnswer = Boolean(answerText.trim());
+  const answerStatus =
+    currentState === 'listening'
+      ? 'Listening\u2026'
+      : currentState === 'thinking'
+      ? 'Processing\u2026'
+      : '';
+
+  useEffect(() => {
+    if (answerBodyRef.current) {
+      answerBodyRef.current.scrollTop = answerBodyRef.current.scrollHeight;
+    }
+  }, [answerText]);
 
   return (
     <div className={`bot-panel bot-panel--${currentState}`}>
-      <div className="bot-avatar-wrap">
+      <div className="bot-col-left">
+        <div className="bot-avatar-wrap">
         <div className="bot-ring bot-ring--1" />
         <div className="bot-ring bot-ring--2" />
         <div className="bot-ring bot-ring--3" />
@@ -127,26 +144,31 @@ export default function BotPanel({
         {labelText}
       </div>
 
-      {hasText && (
-        <div className="bot-transcript">
-          <p className="bot-transcript-text">
-            <b
-              className={`bot-transcript-prefix ${
-                isYou ? 'bot-transcript-prefix--you' : 'bot-transcript-prefix--ai'
-              }`}
-            >
-              {isYou ? 'You:' : 'AI:'}
-            </b>
-            <span
-              className={
-                isYou ? 'bot-transcript-body--you' : 'bot-transcript-body--ai'
-              }
-            >
-              {text}
-            </span>
-          </p>
+        <div className={`bot-card bot-card--question${currentState === 'speaking' ? ' on' : ''}`}>
+          <div className="bot-card-header">
+            <span>CURRENT QUESTION</span>
+          </div>
+          <div className="bot-card-body bot-card-body--question">
+            {question || ''}
+          </div>
         </div>
-      )}
+      </div>
+
+      <div className={`bot-card bot-card--answer${currentState === 'listening' ? ' on' : ''}`}>
+        <div className="bot-card-header">
+          <span>YOUR ANSWER</span>
+          {answerStatus && <span className="bot-card-status">{answerStatus}</span>}
+        </div>
+        <div ref={answerBodyRef} className="bot-card-body bot-card-body--answer">
+          {hasAnswer ? (
+            answerText
+          ) : (
+            <span className="bot-card-placeholder">
+              Your words will appear here as you speak.
+            </span>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

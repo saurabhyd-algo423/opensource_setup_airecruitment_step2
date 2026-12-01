@@ -48,6 +48,8 @@ export default function App() {
               : ''
           }
           speaker={botState === 'speaking' ? 'ai' : 'you'}
+          question={snapshot.transcriptText}
+          answer={snapshot.micPartial}
         />
       </main>
       <CandidatePipVideo snapshot={snapshot} camVideoRef={refs.camVideoRef} />

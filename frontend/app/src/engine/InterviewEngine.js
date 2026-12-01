@@ -306,7 +306,6 @@ export class InterviewEngine {
   /* Go back to listening after an AI turn: clear the AI transcript so the
      candidate's text shows in the BotPanel transcript card. */
   _startListening() {
-    this.setSnapshot({ transcriptText: '' });
     this.goListening(true);
   }
 
