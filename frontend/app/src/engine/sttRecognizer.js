@@ -23,6 +23,7 @@ export function attachSttRecognizer(engine) {
     engine._hadEnergyThisTurn = true;
     engine._cancelTurnGrace('candidate resumed speaking (STT interim)');
     engine._candidateTurnPartial = text;
+    console.log(`[DIAG-STT] Added to turn buffer (partial): len=${text.length}`);
     if (FILLER_REGEX.test(text)) {
       engine._fillerHoldMs = Date.now();
       console.log('[Prosody] filler word detected — extending hold:', text.slice(-20));
@@ -43,6 +44,7 @@ export function attachSttRecognizer(engine) {
     engine._candidateTurnPartial = '';
     engine.showMicPill('listening', engine._candidateTurnFinal);
     engine._accumulatedSpeech += (engine._accumulatedSpeech ? ' ' : '') + text;
+    console.log(`[DIAG-STT] Added to turn buffer (final): added_len=${text.length}, turn_buf_len=${engine._candidateTurnFinal.length}`);
     engine._scheduleTurnGrace();
   }
 
@@ -52,12 +54,22 @@ export function attachSttRecognizer(engine) {
       transports: ['websocket'],
       auth: { session_id: engine.sessionId },
     });
-    engine.sttSocket.on('connect', () => console.log('[Inworld STT] Streaming connection ready'));
+    engine.sttSocket.on('connect', () => {
+      console.log('[DIAG-STT] /stt socket connected');
+      console.log('[Inworld STT] Streaming connection ready');
+    });
     engine.sttSocket.on('stt_ready', () => console.log('[Inworld STT] Upstream stream ready'));
     engine.sttSocket.on('transcript', ({ text, is_final }) => {
+      console.log(`[DIAG-STT] Transcript received: len=${(text || '').length}, type=${is_final ? 'final' : 'partial'}`);
       if ((text || '').trim() && !hasRecentVadSpeech(engine)) {
+        const diagMsSinceVad = engine._lastVadSpeechMs > 0 ? Date.now() - engine._lastVadSpeechMs : null;
+        console.log(`[DIAG-STT] VAD gate: DROPPED, ms_since_vad=${diagMsSinceVad}, vad_connected=${Boolean(engine._vadConnected)}`);
         console.warn('[Inworld STT] Ignored transcript without recent microphone speech');
         return;
+      }
+      if ((text || '').trim()) {
+        const diagMsSinceVad = engine._lastVadSpeechMs > 0 ? Date.now() - engine._lastVadSpeechMs : null;
+        console.log(`[DIAG-STT] VAD gate: ACCEPTED, ms_since_vad=${diagMsSinceVad}, vad_connected=${Boolean(engine._vadConnected)}`);
       }
       console.log(`[Inworld STT] ${is_final ? 'Final' : 'Interim'}:`, text);
       if (is_final) handleFinal(text);
@@ -71,7 +83,10 @@ export function attachSttRecognizer(engine) {
       console.error('[Inworld STT] Connection failed:', error);
       engine.setStatus('Speech recognition connection error', 'error');
     });
-    engine.sttSocket.on('disconnect', () => console.warn('[Inworld STT] Streaming connection closed'));
+    engine.sttSocket.on('disconnect', (reason) => {
+      console.log(`[DIAG-STT] /stt socket disconnected: reason=${reason}`);
+      console.warn('[Inworld STT] Streaming connection closed');
+    });
   }
 
   function setupRecognizer() {

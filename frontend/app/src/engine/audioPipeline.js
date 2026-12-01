@@ -28,6 +28,7 @@ export function attachAudioPipeline(engine) {
     engine._vadSocket.on('vad_result', ({ is_speech, pitch_trend, energy_trend, prosody_hold }) => {
       if (is_speech) {
         engine._lastVadSpeechMs = Date.now();
+        console.log(`[DIAG-STT] VAD speech=true at ${engine._lastVadSpeechMs}`);
         if (engine.STATE === 'listening') {
           engine._lastEnergyMs = engine._lastVadSpeechMs;
           engine._hadEnergyThisTurn = true;
