@@ -90,19 +90,26 @@ body {
 
 /* ══ CANDIDATE PIP (live during interview) ════════════════════ */
 #candidate-pip {
-  position: fixed;
-  bottom: 62px;
-  right: 16px;
-  width: min(190px, 34vw);
-  aspect-ratio: 4 / 3;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   height: auto;
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
   border: 2px solid #fff;
-  background: #1f2a3d;
-  z-index: 32;
+  background: #141b27;
+  flex-shrink: 0;
   display: none;
   box-shadow: 0 4px 14px rgba(47, 94, 168, .25);
+}
+
+@media (max-width: 860px) {
+  #candidate-pip {
+    width: auto;
+    height: clamp(90px, 15vh, 140px);
+    align-self: center;
+    margin-inline: auto;
+  }
 }
 
 #candidate-pip video {
@@ -704,10 +711,6 @@ button:focus-visible {
 
   #end-interview-btn {
     padding: 8px 14px 8px 11px;
-  }
-
-  #candidate-pip {
-    bottom: 58px;
   }
 }
 

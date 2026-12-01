@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import AvatarVideo from './AvatarVideo.jsx';
+import CandidatePipVideo from './CandidatePipVideo.jsx';
 import './BotPanel.css';
 
 const LABELS = {
@@ -15,6 +16,8 @@ export default function BotPanel({
   speaker = 'ai',
   question = '',
   answer = '',
+  snapshot,
+  camVideoRef,
 }) {
   const currentState = ['speaking', 'listening', 'thinking', 'idle'].includes(state)
     ? state
@@ -154,19 +157,22 @@ export default function BotPanel({
         </div>
       </div>
 
-      <div className={`bot-card bot-card--answer${currentState === 'listening' ? ' on' : ''}`}>
-        <div className="bot-card-header">
-          <span>YOUR ANSWER</span>
-          {answerStatus && <span className="bot-card-status">{answerStatus}</span>}
-        </div>
-        <div ref={answerBodyRef} className="bot-card-body bot-card-body--answer">
-          {hasAnswer ? (
-            answerText
-          ) : (
-            <span className="bot-card-placeholder">
-              Your words will appear here as you speak.
-            </span>
-          )}
+      <div className="bot-col-right">
+        <CandidatePipVideo snapshot={snapshot} camVideoRef={camVideoRef} />
+        <div className={`bot-card bot-card--answer${currentState === 'listening' ? ' on' : ''}`}>
+          <div className="bot-card-header">
+            <span>YOUR ANSWER</span>
+            {answerStatus && <span className="bot-card-status">{answerStatus}</span>}
+          </div>
+          <div ref={answerBodyRef} className="bot-card-body bot-card-body--answer">
+            {hasAnswer ? (
+              answerText
+            ) : (
+              <span className="bot-card-placeholder">
+                Your words will appear here as you speak.
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>

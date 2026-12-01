@@ -23,6 +23,14 @@
   min-height: 0;
 }
 
+.bot-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+
 .bot-panel--speaking {
   --c: var(--blue);
 }
@@ -343,6 +351,8 @@
 
 .bot-card--answer {
   border-color: #bfe6da;
+  flex: 1;
+  min-height: 0;
 }
 
 .bot-card--answer.on {
@@ -384,8 +394,7 @@
   font-size: 16px;
   line-height: 1.55;
   flex: 1;
-  min-height: 120px;
-  max-height: 60vh;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -398,6 +407,7 @@
 @media (max-width: 860px) {
   .bot-panel {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
   }
 }
 

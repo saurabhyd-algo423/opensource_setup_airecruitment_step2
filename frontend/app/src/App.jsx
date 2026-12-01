@@ -1,6 +1,5 @@
 import { useInterviewEngine } from './hooks/useInterviewEngine';
 import BotPanel from './components/BotPanel';
-import CandidatePipVideo from './components/CandidatePipVideo';
 import RecordingBadge from './components/RecordingBadge';
 import RecordingCanvas from './components/RecordingCanvas';
 import TopBar from './components/TopBar';
@@ -50,9 +49,10 @@ export default function App() {
           speaker={botState === 'speaking' ? 'ai' : 'you'}
           question={snapshot.transcriptText}
           answer={snapshot.micPartial}
+          snapshot={snapshot}
+          camVideoRef={refs.camVideoRef}
         />
       </main>
-      <CandidatePipVideo snapshot={snapshot} camVideoRef={refs.camVideoRef} />
       <RecordingCanvas recCanvasRef={refs.recCanvasRef} />
       <PhaseProgressBar snapshot={snapshot} />
       <LoadingOverlay snapshot={snapshot} />
