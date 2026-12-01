@@ -3,9 +3,9 @@ import AvatarVideo from './AvatarVideo.jsx';
 import CandidatePipVideo from './CandidatePipVideo.jsx';
 import './BotPanel.css';
 
-const LABELS = {
-  speaking: 'AI is speaking\u2026',
-  listening: 'Listening\u2026 your turn.',
+const CHIP_LABELS = {
+  speaking: 'Speaking',
+  listening: 'Listening',
   thinking: 'Thinking\u2026',
 };
 
@@ -23,7 +23,7 @@ export default function BotPanel({
     ? state
     : 'idle';
 
-  const labelText = LABELS[currentState] || '';
+  const labelText = CHIP_LABELS[currentState] || '';
   const clampedMicLevel = Math.max(4, Math.min(100, Number(micLevel) || 0));
   const answerBodyRef = useRef(null);
   const answerText = answer || '';
@@ -52,6 +52,20 @@ export default function BotPanel({
             <div className="bot-avatar">
               <AvatarVideo isSpeaking={currentState === 'speaking'} />
             </div>
+            {currentState !== 'idle' && (
+              <div className="bot-status-chip" aria-live="polite">
+                <span className="bot-status-dot" aria-hidden="true" />
+                {currentState === 'speaking' && (
+                  <span className="bot-chip-bars" aria-hidden="true">
+                    <i className="bot-chip-bar" />
+                    <i className="bot-chip-bar" />
+                    <i className="bot-chip-bar" />
+                  </span>
+                )}
+                <span className="bot-status-text">{labelText}</span>
+              </div>
+            )}
+            <div className="bot-tile-label">AI Interviewer</div>
             {currentState !== 'idle' && (
               <div className="bot-badge">
             {currentState === 'speaking' && (
@@ -114,28 +128,6 @@ export default function BotPanel({
             <i className="bot-wave-bar" />
           </div>
         )}
-        {currentState === 'listening' && (
-          <div className="bot-vol" aria-hidden="true">
-            <svg
-              className="bot-vol-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect x="9" y="3" width="6" height="11" rx="3" />
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-            </svg>
-            <div className="bot-vol-track">
-              <div
-                className="bot-vol-fill"
-                style={{ width: `${clampedMicLevel}%` }}
-              />
-            </div>
-          </div>
-        )}
         {currentState === 'thinking' && (
           <div className="bot-dots" aria-hidden="true">
             <i className="bot-dot" />
@@ -160,7 +152,12 @@ export default function BotPanel({
       </div>
 
       <div className="bot-col-right">
-        <CandidatePipVideo snapshot={snapshot} camVideoRef={camVideoRef} />
+        <CandidatePipVideo
+          snapshot={snapshot}
+          camVideoRef={camVideoRef}
+          isListening={currentState === 'listening'}
+          micLevel={clampedMicLevel}
+        />
         <div className={`bot-card bot-card--answer${currentState === 'listening' ? ' on' : ''}`}>
           <div className="bot-card-header">
             <span>YOUR ANSWER</span>
