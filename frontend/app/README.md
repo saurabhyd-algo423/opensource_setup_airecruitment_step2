@@ -2,7 +2,7 @@
 
 Replaces the old Flask/Jinja2 page (`frontend/templates/index.html` +
 `frontend/static/interview.js`) with a React app. The interview logic itself
-(WebRTC avatar, Azure STT, Silero VAD, MediaRecorder compositing, SSE
+(Inworld STT/TTS, optional Azure Speech fallback, Silero VAD, MediaRecorder compositing, SSE
 streaming, silence/turn-taking timers) is ported nearly line-for-line into
 `src/engine/` as plain JS — React only owns rendering; see `src/engine/InterviewEngine.js`
 for the entry point.

@@ -21,6 +21,19 @@ function postJson(url, body) {
 export const interviewApi = {
   getConfig: () => getJson('/api/config'),
 
+  synthesizeTts: async (text, session_id, voice_id) => {
+    const res = await fetch('/api/tts/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, session_id, voice_id }),
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.error || `TTS request failed (${res.status})`);
+    }
+    return res.arrayBuffer();
+  },
+
   getSpeechToken: (force = false) =>
     getJson(force ? '/api/getSpeechToken?force=1' : '/api/getSpeechToken'),
 

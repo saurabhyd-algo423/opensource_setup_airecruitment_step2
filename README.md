@@ -6,7 +6,7 @@ An AI-driven interview platform: a candidate is interviewed by an interactive **
 > [!IMPORTANT]
 > **Key Changes in this Branch (`feature/v2-1-improvements` vs `production-code-v2`):**
 > - **🤖 Avatar Removed → Static Bot Image UI**: The live Azure WebRTC talking video avatar (`AvatarPanel.jsx`, `avatarSession.js`) has been **completely removed**. In its place is a new **BotPanel** (`BotPanel.jsx`) that displays a static AI interviewer image (`bot.jpg`) with animated pulse rings, mic-level waveforms, and dynamic state badges (Speaking, Listening, Thinking, Ready). The candidate no longer sees a rendered video avatar — instead they see a clean, chatbot-style interface with the bot image and a live scrolling transcript.
-> - **🔊 Audio-Only Azure TTS (No WebRTC)**: Speech synthesis is now handled by a lightweight Web Audio API player (`ttsPlayer.js`) that streams Azure TTS audio directly — **no WebRTC video connection, no ICE relay setup, no avatar rendering**. This dramatically reduces bandwidth usage and eliminates avatar connection drops.
+> - **🔊 Audio-Only Inworld TTS (No WebRTC)**: Speech synthesis is handled by a lightweight Web Audio API player (`ttsPlayer.js`) using Inworld TTS — **no WebRTC video connection, no ICE relay setup, no avatar rendering**. Azure Speech remains an optional fallback.
 > - **💬 Integrated Live Subtitles**: Real-time spoken transcript of both the AI questions and candidate responses is rendered directly inside the BotPanel, replacing the separate subtitle overlay.
 > - **📦 Staged & Direct SAS Video Uploads**: Video recordings support staged 1 MB block uploads (`/api/uploadRecordingBlock`, `/api/completeRecording`) and direct browser-to-blob SAS uploads (`/api/getRecordingSasToken`), preventing memory spikes and timeouts.
 > - **💰 Live LLM Cost Tracking**: In-memory and Cosmos-persisted token usage and USD cost monitoring per candidate session via `/api/costDashboard`.
@@ -20,8 +20,7 @@ An AI-driven interview platform: a candidate is interviewed by an interactive **
 ## Overview
 
 - **Interactive AI Bot Interviewer (`BotPanel`)**: A bot-based visual interface featuring real-time audio waveforms, mic level meters, and state badges guides the candidate through the interview.
-- **Audio-Only Azure TTS**: Azure Speech Text-to-Speech synthesizes interviewer questions with low latency via the Web Audio API, replacing the bandwidth-heavy WebRTC video avatar.
-- **Azure Speech STT**: Speech-to-text transcribes the candidate's spoken answers in real time.
+- **Inworld TTS and STT**: Inworld synthesizes interviewer questions and transcribes candidate answers in real time; Azure Speech remains an optional fallback provider.
 - **Azure OpenAI**: Drives the conversational flow (contextual questions, silence nudges, candidate turns), and subsequently evaluates the full transcript against the job description to generate scores and hiring recommendations.
 - **Live LLM Cost Tracking**: A cost-tracking proxy tracks token usage and calculates estimated USD costs across prompt and completion tokens.
 - **Cosmos DB**: Stores candidate resumes, job descriptions (JDs), and structured post-interview evaluations.
@@ -40,7 +39,7 @@ Below is an overview of why and how this branch differs from the base branch (`p
 | Feature / Area | Base Branch (`production-code-v2`) | Current Branch (`feature/v2-1-improvements`) |
 |---|---|---|
 | **Interviewer UI** | WebRTC Talking Avatar (`AvatarPanel.jsx`) — a live AI-rendered video face | **Static bot image (`bot.jpg`) + BotPanel (`BotPanel.jsx`)** — clean chatbot-style UI with pulse rings, audio-reactive waveforms, and state badges. No video avatar rendering. |
-| **Speech Playback** | Avatar WebRTC video/audio stream (requires ICE relay, high bandwidth) | **Audio-only Azure TTS (`ttsPlayer.js`)** via Web Audio API with FIFO queue and pre-synthesis. Zero WebRTC overhead. |
+| **Speech Playback** | Avatar WebRTC video/audio stream (requires ICE relay, high bandwidth) | **Audio-only Inworld TTS (`ttsPlayer.js`)** via Web Audio API with FIFO queue and pre-synthesis. Zero WebRTC overhead. |
 | **Live Subtitles** | Separate subtitle overlay elements | **Unified live transcript** for both AI and candidate embedded directly in the BotPanel chat window. |
 | **Video Uploads** | Single monolithic blob upload at session end | **Staged 1 MB block uploads** (`/api/uploadRecordingBlock`) and **direct blob SAS upload** (`/api/getRecordingSasToken`). |
 | **LLM Cost Monitoring** | Untracked / unmonitored | **Live cost & token tracking** (`CostTrackedOpenAI`) exposed via `/api/costDashboard`. |
@@ -106,7 +105,8 @@ algo-ai-interviewer-step2-custom-UI/
 │       ├── blob_storage.py               # Azure Blob Storage (staged blocks, SAS tokens, PDFs)
 │       ├── email_service.py              # HR notification emails via SMTP
 │       ├── notification_service.py       # In-app notifications in Cosmos DB
-│       ├── speech_service.py             # Azure Speech STT/TTS & ICE tokens
+│       ├── speech_service.py             # Azure Speech fallback & ICE token helpers
+│       ├── inworld_stt.py                # Inworld streaming STT over Socket.IO
 │       └── vad_service.py                # Silero Voice Activity Detection over Socket.IO
 │
 ├── frontend/                             # Frontend Application
@@ -147,9 +147,9 @@ algo-ai-interviewer-step2-custom-UI/
 │       │   │   ├── mediaRecorderModule.js# Video recording, block staging, and direct SAS upload
 │       │   │   ├── silenceWatch.js       # Silence detection & nudge trigger
 │       │   │   ├── sseStream.js          # Server-Sent Events response consumer
-│       │   │   ├── sttRecognizer.js      # Azure Speech SDK live STT recognizer
+│       │       │   ├── sttRecognizer.js      # Inworld streaming STT / Azure fallback
 │       │   │   ├── tabLockdown.js        # Fullscreen enforcement & blur detection
-│       │   │   └── ttsPlayer.js          # Web Audio API audio-only Azure TTS player
+│       │   │   └── ttsPlayer.js          # Web Audio API audio-only Inworld TTS player
 │       │   ├── hooks/                    # Custom React hooks (useInterviewEngine)
 │       │   ├── App.jsx                   # Main layout and screen router
 │       │   ├── interview.css             # Comprehensive design system & styles
@@ -200,13 +200,19 @@ algo-ai-interviewer-step2-custom-UI/
 
 ## Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` (never committed) and fill in real values. The application requires these Azure credentials to operate:
+Copy `backend/.env.example` to `backend/.env` (never committed) and fill in the required service credentials. Inworld is the default STT/TTS provider:
 
 | Variable | Required | Default | Used for |
 |---|---|---|---|
-| `SPEECH_KEY` | Yes | — | Azure Speech STT and audio TTS |
+| `STT_PROVIDER` / `TTS_PROVIDER` | No | `inworld` | Speech providers (`inworld` or `azure`) |
+| `INWORLD_API_KEY` | Yes for Inworld | — | Complete Base64 credential copied from the Inworld Portal; use as-is, do not encode again |
+| `INWORLD_STT_URL` | No | Inworld streaming STT URL | Inworld bidirectional streaming endpoint |
+| `INWORLD_TTS_URL` | No | Inworld TTS URL | Inworld synchronous TTS endpoint |
+| `INWORLD_TTS_MODEL` | No | `inworld-tts-2-flash` | Inworld TTS model |
+| `INWORLD_TTS_VOICE_ID` | Yes for Inworld TTS | — | Inworld voice ID (not an Azure voice name) |
+| `SPEECH_KEY` | Yes for Azure fallback | — | Azure Speech credentials |
 | `SPEECH_REGION` | No | `eastus` | Azure Speech region |
-| `TTS_VOICE` | No | `en-US-JennyMultilingualNeural` | Text-to-speech voice for the AI bot |
+| `TTS_VOICE` | No | `en-US-JennyMultilingualNeural` | Azure Speech voice; Inworld uses `INWORLD_TTS_VOICE_ID` |
 | `AVATAR_CHARACTER` | No | — | *(Deprecated/Optional)* Legacy avatar character name |
 | `AVATAR_STYLE` | No | — | *(Deprecated/Optional)* Legacy avatar style |
 | `AZURE_OPENAI_CHAT_ENDPOINT` | Yes | — | Azure OpenAI resource endpoint |
@@ -231,6 +237,8 @@ Copy `backend/.env.example` to `backend/.env` (never committed) and fill in real
 | `EMAIL_RECEIVER` | No | `""` | Fallback email recipient |
 | `FLASK_SECRET_KEY` | **Yes in production** | `dev-secret-change-me` | Flask session secret — set explicitly before deploying |
 | `CORS_ALLOW_ORIGIN` | No | `*` (reflects request origin) | Restrict CORS to a specific origin |
+
+Use an Inworld voice ID in `INWORLD_TTS_VOICE_ID` and in any candidate-specific voice settings stored in Cosmos DB. To use Azure Speech instead, set `STT_PROVIDER=azure` and/or `TTS_PROVIDER=azure`, then configure `SPEECH_KEY` and `SPEECH_REGION`.
 
 ---
 
@@ -320,7 +328,7 @@ Open **http://localhost:5000**. The same port serves the interview UI, API, Sock
 |---|---|---|
 | `GET` | `/` | Serves the React interview UI |
 | `GET` | `/api/config` | Client-side timing and threshold configuration |
-| `GET` | `/api/getSpeechToken` | Azure Speech STT & TTS token |
+| `GET` | `/api/getSpeechToken` | Azure Speech token (only used when Azure is selected) |
 | `POST` | `/api/startInterview` | Fetches resume + JD, initializes session, returns greeting |
 | `POST` | `/api/userResponseStream` | Streams candidate's spoken response and yields next AI question (SSE) |
 | `GET` | `/api/sessionStatus` | Polled by the client every 5s for session state and phase |

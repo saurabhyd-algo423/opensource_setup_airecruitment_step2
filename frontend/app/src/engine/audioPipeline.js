@@ -3,8 +3,8 @@ import { SILENCE_BUFFER } from './constants.js';
 import { checkMediaDeviceAvailability } from './deviceChecker.js';
 
 /**
- * audioPipeline.js — mic capture → AudioWorklet (PCM + VAD framing) → Azure
- * STT push-stream, plus the server-side Silero VAD socket, and the setup-
+ * audioPipeline.js — mic capture → AudioWorklet (PCM + VAD framing) → selected
+ * STT provider, plus the server-side Silero VAD socket, and the setup-
  * screen camera/mic preview toggles. Ported from interview.js's
  * `_connectVadSocket()` / `buildAudioPipeline()` / `toggleSetupCamera()` /
  * `toggleSetupMic()` and their `_shut*` helpers.
@@ -26,11 +26,15 @@ export function attachAudioPipeline(engine) {
       console.warn('[VAD] Silero socket disconnected');
     });
     engine._vadSocket.on('vad_result', ({ is_speech, pitch_trend, energy_trend, prosody_hold }) => {
-      if (engine.STATE !== 'listening') return;
       if (is_speech) {
-        engine._lastEnergyMs = Date.now();
-        engine._hadEnergyThisTurn = true;
+        engine._lastVadSpeechMs = Date.now();
+        console.log(`[DIAG-STT] VAD speech=true at ${engine._lastVadSpeechMs}`);
+        if (engine.STATE === 'listening') {
+          engine._lastEnergyMs = engine._lastVadSpeechMs;
+          engine._hadEnergyThisTurn = true;
+        }
       }
+      if (engine.STATE !== 'listening') return;
       /* ── Approach 4: prosody cue from vad-server.py ──
          A rising pitch contour (not fading in energy) means "still talking"
          even through a brief VAD-silent gap — refresh the hold, don't touch
@@ -92,22 +96,32 @@ export function attachAudioPipeline(engine) {
        callbacks run; the processor leaves its output silent. */
     worklet.connect(engine.audioCtx.destination);
 
-    engine.pushStream = window.SpeechSDK.AudioInputStream.createPushStream(
-      window.SpeechSDK.AudioStreamFormat.getWaveFormatPCM(48000, 16, 1)
-    );
+    if (engine.cfg.sttProvider === 'azure') {
+      engine.pushStream = window.SpeechSDK.AudioInputStream.createPushStream(
+        window.SpeechSDK.AudioStreamFormat.getWaveFormatPCM(48000, 16, 1)
+      );
+    }
     worklet.port.onmessage = ({ data }) => {
-      /* ── PCM: forward to Azure STT push-stream ── */
+      /* ── PCM: forward to the active STT provider ── */
       if (data.type === 'pcm') {
         if (engine.STATE === 'listening' || engine.STATE === 'speaking') {
-          engine.pushStream.write(data.buffer.buffer);
+          if (engine.cfg.sttProvider === 'azure') {
+            engine.pushStream?.write(data.buffer.buffer);
+          } else if (engine.sttSocket?.connected) {
+            engine.sttSocket.emit('audio_chunk', data.buffer.buffer);
+          }
         } else if (engine.STATE === 'thinking') {
-          engine.pushStream.write(SILENCE_BUFFER);
+          if (engine.cfg.sttProvider === 'azure') {
+            engine.pushStream?.write(SILENCE_BUFFER);
+          }
         }
         return;
       }
 
       /* ── VAD: forward downsampled frame to server-side Silero ── */
-      if (data.type === 'vad_chunk' && engine.STATE === 'listening' && engine._vadConnected) {
+      if (data.type === 'vad_chunk' &&
+          (engine.STATE === 'listening' || engine.STATE === 'speaking') &&
+          engine._vadConnected) {
         engine._vadSocket.emit('audio_chunk', data.buffer.buffer);
       }
     };

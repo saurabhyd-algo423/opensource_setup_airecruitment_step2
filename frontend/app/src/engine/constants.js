@@ -13,6 +13,7 @@ export const AI_INTERRUPT_STRIDE = 30;    // re-check every this many additional
 /* ── Silence Watch ── */
 export const ENERGY_LATCH_MS = 1500;  // ms of no speech before silence is confirmed
                                        // was 700ms — too short, mid-sentence pauses triggered it
+export const STT_VAD_RECENCY_MS = 2500; // Allow for STT response latency after detected speech
 
 /* ── Approach 4: Prosody & Intonation Analysis ── */
 export const PROSODY_HOLD_WINDOW_MS = 2000;  // how long a single cue keeps timers suppressed

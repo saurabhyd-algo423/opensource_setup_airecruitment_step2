@@ -26,6 +26,9 @@ Run:
     python app.py
 """
 
+import eventlet
+eventlet.monkey_patch()
+
 import logging
 import os
 
@@ -42,7 +45,8 @@ logging.basicConfig(
 # ── Config must be imported first (triggers load_dotenv) ─────────────────────
 from config import (
     FLASK_SECRET,
-    SPEECH_KEY, SPEECH_REGION,
+    SPEECH_KEY, SPEECH_REGION, STT_PROVIDER, TTS_PROVIDER,
+    INWORLD_API_KEY, INWORLD_TTS_VOICE_ID,
     AZURE_OAI_KEY, AZURE_OAI_ENDPOINT,
     COSMOS_ENDPOINT, COSMOS_DATABASE,
     COSMOS_USERS_CONTAINER, COSMOS_RESUME_CONTAINER, COSMOS_JD_CONTAINER,
@@ -51,6 +55,7 @@ from cosmos_db import check_endpoint_format
 
 # ── Services / SocketIO ────────────────────────────────────────────────────────
 from services.vad_service import socketio, init_vad_namespace
+from services.inworld_stt import init_inworld_stt_namespace
 
 # ── Blueprints ────────────────────────────────────────────────────────────────
 from routes.avatar    import avatar_bp
@@ -96,6 +101,7 @@ def create_app() -> Flask:
     # ── Initialize SocketIO & VAD namespace ──────────────────────────────────
     socketio.init_app(app, cors_allowed_origins="*")
     init_vad_namespace(socketio)
+    init_inworld_stt_namespace()
 
     @app.after_request
     def _add_cors_headers(response):
@@ -126,8 +132,15 @@ def _print_startup_diagnostics() -> None:
     print("\n" + "=" * w)
     print("  STARTUP DIAGNOSTICS")
     print("=" * w)
-    print(f"  SPEECH_KEY          : {'SET ✓' if SPEECH_KEY else 'MISSING ✗ ← add to .env'}")
-    print(f"  SPEECH_REGION       : {SPEECH_REGION}")
+    print(f"  STT_PROVIDER        : {STT_PROVIDER}")
+    print(f"  TTS_PROVIDER        : {TTS_PROVIDER}")
+    if STT_PROVIDER == "inworld" or TTS_PROVIDER == "inworld":
+        print(f"  INWORLD_API_KEY     : {'SET ✓' if INWORLD_API_KEY else 'MISSING ✗ ← add to .env'}")
+    if TTS_PROVIDER == "inworld":
+        print(f"  INWORLD_TTS_VOICE_ID: {'SET ✓' if INWORLD_TTS_VOICE_ID else 'MISSING ✗ ← add to .env'}")
+    if STT_PROVIDER == "azure" or TTS_PROVIDER == "azure":
+        print(f"  SPEECH_KEY          : {'SET ✓' if SPEECH_KEY else 'MISSING ✗ ← add to .env'}")
+        print(f"  SPEECH_REGION       : {SPEECH_REGION}")
     print(f"  OPENAI_KEY          : {'SET ✓' if AZURE_OAI_KEY else 'MISSING ✗ ← add to .env'}")
     print(f"  COSMOS_ENDPOINT     : {COSMOS_ENDPOINT or 'MISSING ✗ ← add to .env'}")
     if not ep_valid:

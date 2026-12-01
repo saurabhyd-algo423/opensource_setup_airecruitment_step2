@@ -5,11 +5,14 @@ and /api/debug/* are intentionally excluded here since they call out to
 Cosmos DB and would be slow/flaky without real credentials.
 """
 
+import json
 import uuid
 
 import app as app_module
+from routes import avatar as avatar_routes
 from config import interview_sessions, sessions_lock
 from services.interview_session.session_factory import create_session
+from services import inworld_stt
 from routes.interview import session as session_routes
 
 
@@ -29,6 +32,7 @@ def test_api_config_shape():
     assert resp.status_code == 200
     data = resp.get_json()
     for key in (
+        "stt_provider", "tts_provider",
         "speech_region", "avatar_character", "avatar_style", "tts_voice",
         "avatar_turn_end_delay_ms", "initial_silence_timeout_ms",
         "end_of_utterance_silence_ms", "interrupt_min_partial_ms",
@@ -67,6 +71,110 @@ def test_start_interview_requires_resume_id():
     resp = _client().post("/api/startInterview", json={})
     assert resp.status_code == 400
     assert "resume_id" in resp.get_json()["error"]
+
+
+def test_inworld_tts_uses_portal_credential_and_returns_audio(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            import base64
+            return {"audioContent": base64.b64encode(b"mp3-audio").decode("ascii")}
+
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr(avatar_routes, "TTS_PROVIDER", "inworld")
+    monkeypatch.setattr(avatar_routes, "INWORLD_API_KEY", "portal-base64-credential")
+    monkeypatch.setattr(avatar_routes, "INWORLD_TTS_VOICE_ID", "voice-default")
+    monkeypatch.setattr(avatar_routes, "INWORLD_TTS_MODEL", "inworld-tts-2-flash")
+    monkeypatch.setattr(avatar_routes.requests, "post", fake_post)
+    state = create_session("Resume text", "JD text", "Test Candidate")
+    with sessions_lock:
+        interview_sessions["sid-inworld-tts"] = state
+
+    try:
+        response = _client().post(
+            "/api/tts/synthesize",
+            json={"text": "Hello there", "session_id": "sid-inworld-tts", "voice_id": "voice-custom"},
+        )
+    finally:
+        with sessions_lock:
+            interview_sessions.pop("sid-inworld-tts", None)
+
+    assert response.status_code == 200
+    assert response.data == b"mp3-audio"
+    assert response.content_type == "audio/mpeg"
+    url, options = calls[0]
+    assert url == avatar_routes.INWORLD_TTS_URL
+    assert options["headers"]["Authorization"] == "Basic portal-base64-credential"
+    assert options["json"] == {
+        "text": "Hello there",
+        "voiceId": "voice-custom",
+        "modelId": "inworld-tts-2-flash",
+        "audioConfig": {"audioEncoding": "MP3"},
+    }
+
+
+def test_inworld_stt_configures_binary_pcm_stream(monkeypatch):
+    class FakeWebSocket:
+        def __init__(self, url, **callbacks):
+            self.url = url
+            self.callbacks = callbacks
+            self.sent = []
+            self.run_kwargs = None
+
+        def run_forever(self, **kwargs):
+            self.run_kwargs = kwargs
+            self.callbacks["on_open"](self)
+
+        def send(self, message, opcode=None):
+            self.sent.append((message, opcode))
+
+        def close(self):
+            pass
+
+    emitted = []
+    monkeypatch.setattr(inworld_stt, "INWORLD_API_KEY", "portal-base64-credential")
+    monkeypatch.setattr(inworld_stt, "INWORLD_STT_URL", "wss://stt.example.test/stream")
+    monkeypatch.setattr(inworld_stt.websocket, "WebSocketApp", FakeWebSocket)
+    monkeypatch.setattr(inworld_stt.socketio, "emit", lambda *args, **kwargs: emitted.append(args))
+
+    connection = inworld_stt._SttConnection("sid-test")
+    connection.start()
+    connection.thread.join(timeout=1)
+    connection.send_audio(b"\x01\x02")
+
+    assert connection.ws.url == "wss://stt.example.test/stream"
+    assert connection.ws.callbacks["header"] == ["Authorization: Basic portal-base64-credential"]
+    assert connection.ws.run_kwargs["sslopt"]["ca_certs"] == inworld_stt.certifi.where()
+    config, config_opcode = connection.ws.sent[0]
+    assert config_opcode is None
+    assert json.loads(config) == {
+        "transcribeConfig": {
+            "modelId": "inworld/inworld-stt-1",
+            "audioEncoding": "LINEAR16",
+            "sampleRateHertz": 48000,
+            "numberOfChannels": 1,
+            "language": "en",
+            "endOfTurnConfidenceThreshold": 0.3,
+            "inworldSttV1Config": {
+                "minEndOfTurnSilenceWhenConfident": 200,
+            },
+        },
+    }
+    audio, audio_opcode = connection.ws.sent[1]
+    assert audio_opcode is None
+    assert json.loads(audio) == {
+        "audioChunk": {
+            "content": "AQI=",
+        }
+    }
+    assert emitted[0][0] == "stt_ready"
 
 
 def test_session_status_404_for_unknown_session():
