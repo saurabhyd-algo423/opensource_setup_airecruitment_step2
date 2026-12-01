@@ -44,15 +44,16 @@ export default function BotPanel({
   return (
     <div className={`bot-panel bot-panel--${currentState}`}>
       <div className="bot-col-left">
-        <div className="bot-avatar-wrap">
-        <div className="bot-ring bot-ring--1" />
-        <div className="bot-ring bot-ring--2" />
-        <div className="bot-ring bot-ring--3" />
-        <div className="bot-avatar">
-          <AvatarVideo isSpeaking={currentState === 'speaking'} />
-        </div>
-        {currentState !== 'idle' && (
-          <div className="bot-badge">
+        <div className="bot-avatar-area">
+          <div className="bot-avatar-wrap">
+            <div className="bot-ring bot-ring--1" />
+            <div className="bot-ring bot-ring--2" />
+            <div className="bot-ring bot-ring--3" />
+            <div className="bot-avatar">
+              <AvatarVideo isSpeaking={currentState === 'speaking'} />
+            </div>
+            {currentState !== 'idle' && (
+              <div className="bot-badge">
             {currentState === 'speaking' && (
               <svg
                 className="bot-badge-icon"
@@ -98,7 +99,8 @@ export default function BotPanel({
             )}
           </div>
         )}
-      </div>
+          </div>
+        </div>
 
       <div className="bot-indicator">
         {currentState === 'speaking' && (

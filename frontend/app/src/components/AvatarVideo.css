@@ -1,9 +1,9 @@
 .avatar-video {
   position: relative;
   width: 100%;
-  aspect-ratio: 1;
+  height: 100%;
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: inherit;
 }
 
 .avatar-video__layer {
