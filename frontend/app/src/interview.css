@@ -96,10 +96,16 @@ body {
   min-height: 0;
   border-radius: 16px;
   overflow: hidden;
-  border: 2px solid #fff;
+  border: 3px solid #d6e4f5;
   background: #141b27;
   display: none;
   box-shadow: 0 4px 14px rgba(47, 94, 168, .25);
+  transition: border-color .25s, box-shadow .25s;
+}
+
+.bot-panel--listening #candidate-pip {
+  border-color: #1a9d78;
+  box-shadow: 0 0 0 4px rgba(26, 157, 120, .18);
 }
 
 @media (max-width: 860px) {

@@ -143,7 +143,10 @@ export default function BotPanel({
 
         <div className={`bot-card bot-card--question${currentState === 'speaking' ? ' on' : ''}`}>
           <div className="bot-card-header">
-            <span>CURRENT QUESTION</span>
+            <span className="bot-card-title">
+              <span className="bot-card-dot" aria-hidden="true" />
+              Current question
+            </span>
           </div>
           <div className="bot-card-body bot-card-body--question">
             {question || ''}
@@ -160,7 +163,10 @@ export default function BotPanel({
         />
         <div className={`bot-card bot-card--answer${currentState === 'listening' ? ' on' : ''}`}>
           <div className="bot-card-header">
-            <span>YOUR ANSWER</span>
+            <span className="bot-card-title">
+              <span className="bot-card-dot" aria-hidden="true" />
+              Your answer
+            </span>
             {answerStatus && <span className="bot-card-status">{answerStatus}</span>}
           </div>
           <div ref={answerBodyRef} className="bot-card-body bot-card-body--answer">
