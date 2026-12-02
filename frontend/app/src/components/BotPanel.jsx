@@ -32,8 +32,8 @@ export default function BotPanel({
     currentState === 'listening'
       ? 'Listening\u2026'
       : currentState === 'thinking'
-      ? 'Processing\u2026'
-      : '';
+        ? 'Processing\u2026'
+        : '';
 
   useEffect(() => {
     if (answerBodyRef.current) {
@@ -68,78 +68,78 @@ export default function BotPanel({
             <div className="bot-tile-label">AI Interviewer</div>
             {currentState !== 'idle' && (
               <div className="bot-badge">
-            {currentState === 'speaking' && (
-              <svg
-                className="bot-badge-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
-              </svg>
+                {currentState === 'speaking' && (
+                  <svg
+                    className="bot-badge-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+                  </svg>
+                )}
+                {currentState === 'listening' && (
+                  <svg
+                    className="bot-badge-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="3" width="6" height="11" rx="3" />
+                    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                  </svg>
+                )}
+                {currentState === 'thinking' && (
+                  <svg
+                    className="bot-badge-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-6 1" />
+                  </svg>
+                )}
+              </div>
             )}
-            {currentState === 'listening' && (
-              <svg
-                className="bot-badge-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="9" y="3" width="6" height="11" rx="3" />
-                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-              </svg>
-            )}
-            {currentState === 'thinking' && (
-              <svg
-                className="bot-badge-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-6 1" />
-              </svg>
-            )}
-          </div>
-        )}
           </div>
         </div>
 
-      <div className="bot-indicator">
-        {currentState === 'speaking' && (
-          <div className="bot-wave" aria-hidden="true">
-            <i className="bot-wave-bar" />
-            <i className="bot-wave-bar" />
-            <i className="bot-wave-bar" />
-            <i className="bot-wave-bar" />
-            <i className="bot-wave-bar" />
-            <i className="bot-wave-bar" />
-            <i className="bot-wave-bar" />
-          </div>
-        )}
-        {currentState === 'thinking' && (
-          <div className="bot-dots" aria-hidden="true">
-            <i className="bot-dot" />
-            <i className="bot-dot" />
-            <i className="bot-dot" />
-          </div>
-        )}
-      </div>
+        <div className="bot-indicator">
+          {currentState === 'speaking' && (
+            <div className="bot-wave" aria-hidden="true">
+              <i className="bot-wave-bar" />
+              <i className="bot-wave-bar" />
+              <i className="bot-wave-bar" />
+              <i className="bot-wave-bar" />
+              <i className="bot-wave-bar" />
+              <i className="bot-wave-bar" />
+              <i className="bot-wave-bar" />
+            </div>
+          )}
+          {currentState === 'thinking' && (
+            <div className="bot-dots" aria-hidden="true">
+              <i className="bot-dot" />
+              <i className="bot-dot" />
+              <i className="bot-dot" />
+            </div>
+          )}
+        </div>
 
-      <div className="bot-label" aria-live="polite">
-        {labelText}
-      </div>
+        <div className="bot-label" aria-live="polite">
+          {labelText}
+        </div>
 
         <div className={`bot-card bot-card--question${currentState === 'speaking' ? ' on' : ''}`}>
           <div className="bot-card-header">

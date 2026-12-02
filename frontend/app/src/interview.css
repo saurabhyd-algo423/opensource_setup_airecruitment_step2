@@ -464,12 +464,14 @@ body {
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   box-sizing: border-box;
 }
+
 #warnToast .toastTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
 }
+
 #warnToast .toastTitle {
   font-size: 15px;
   font-weight: 700;
@@ -479,6 +481,7 @@ body {
   align-items: center;
   gap: 6px;
 }
+
 #warnToast .toastClose {
   border: 0;
   background: transparent;
@@ -487,17 +490,20 @@ body {
   line-height: 1;
   cursor: pointer;
 }
+
 #warnToast .toastBody {
   font-size: 13.5px;
   color: #d1d5db;
   margin-bottom: 14px;
   line-height: 1.45;
 }
+
 #warnToast .toastBtns {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+
 #warnToast button.resume {
   background: #3b82d6;
   border: none;
@@ -510,6 +516,7 @@ body {
   transition: all 0.15s ease;
   font-family: inherit;
 }
+
 #warnToast button.resume:hover {
   background: #2f6fbe;
 }
@@ -758,6 +765,7 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
@@ -1138,6 +1146,7 @@ button:focus-visible {
     opacity: 0;
     transform: translateY(-4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -1472,4 +1481,4 @@ button:focus-visible {
 .consent-card .footer-note a {
   color: #3A7BC0;
   text-decoration: none;
-}
+}
