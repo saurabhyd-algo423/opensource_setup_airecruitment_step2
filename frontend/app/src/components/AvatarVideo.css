@@ -18,7 +18,7 @@
 
 .avatar-video__motion {
   opacity: 0;
-  transition: opacity 300ms ease;
+  transition: opacity .2s ease;
 }
 
 .avatar-video__motion.is-visible {
